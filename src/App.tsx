@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
-import { start, useStore, type Route } from "./lib/store";
+import { checkAccount, start, useStore, type Route } from "./lib/store";
+import { AccountPage } from "./pages/Account";
 import { AiProcessing, ImportQueue } from "./pages/Processing";
 import { ClipKeys, Clipping, ClipSettingsPage, SavedClips } from "./pages/Clipping";
 import { Clips, Favourites, Recent, Similar, Search, Timeline } from "./pages/Clips";
@@ -46,9 +47,10 @@ function Page({ route }: { route: Route }) {
 
 export function App() {
   const ready = useStore((s) => s.ready), fatal = useStore((s) => s.fatal), route = useStore((s) => s.route);
+  const account = useStore((s) => s.account);
   const viewing = useStore((s) => s.viewer != null), welcome = useStore((s) => s.info?.folders.length === 0 && s.clips.length === 0);
   useEffect(() => {
-    void start();
+    void checkAccount().then((a) => { if (a?.signedIn) void start(); });
     // Shown once the first paint is ready, so the window never flashes white.
     requestAnimationFrame(() => void getCurrentWindow().show());
     const menu = (e: Event) => { if (!(e.target as HTMLElement).closest("input,textarea,.selectable")) e.preventDefault(); };
@@ -56,6 +58,9 @@ export function App() {
     return () => removeEventListener("contextmenu", menu);
   }, []);
 
+  if (account && !account.signedIn) {
+    return <AccountPage state={account} onSignedIn={() => { useStore.setState({ account: { ...account, signedIn: true } }); void start(); }} />;
+  }
   if (!ready) {
     return (
       <div data-tauri-drag-region className="flex h-full flex-col">

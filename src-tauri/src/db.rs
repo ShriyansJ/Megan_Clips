@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 pub const APPLICATION_ID: i32 = 0x4D47_414E; // "MGAN"
 pub const APP_NAME: &str = "MEGAN";
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql"), include_str!("schema_3.sql")];
 
 pub struct Db {
     conn: Mutex<Connection>,
@@ -118,6 +118,8 @@ pub struct Settings {
     pub hero_image: Option<String>,
     pub hover_preview: bool,
     pub find_highlights: bool,
+    /// Ask GitHub now and then whether there's a newer MEGAN.
+    pub check_updates: bool,
     pub clip: crate::recorder::ClipSettings,
 }
 
@@ -137,6 +139,7 @@ impl Default for Settings {
             hero_image: None,
             hover_preview: true,
             find_highlights: true,
+            check_updates: true,
             clip: Default::default(),
         }
     }

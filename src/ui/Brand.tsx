@@ -6,12 +6,13 @@ import { Dialog } from "./bits";
 
 export const DEFAULT_NAME = "MEGAN";
 /** What the app is called: MEGAN, unless someone renamed it in Settings. */
-export const useName = () => useStore((s) => s.info?.settings.appName ?? DEFAULT_NAME);
+/** Before you sign in, the library isn't loaded, so the sign-in page gets the name from your account details. */
+export const useName = () => useStore((s) => s.info?.settings.appName ?? s.account?.appName ?? DEFAULT_NAME);
 export const Name = () => <>{useName()}</>;
 
 /** The app's picture: the one chosen in Settings, or the built-in one if there isn't one or its file has gone. */
 export function Logo({ size, className = "" }: { size: number; className?: string }) {
-  const own = useStore((s) => s.info?.settings.logoImage), [lost, setLost] = useState<string | null>(null);
+  const own = useStore((s) => (s.info ? s.info.settings.logoImage : s.account?.logoImage)), [lost, setLost] = useState<string | null>(null);
   return <img src={own && own !== lost ? fileUrl(own) : builtIn} onError={() => own && setLost(own)} alt="" width={size} height={size} draggable={false} className={`shrink-0 ${className}`} />;
 }
 

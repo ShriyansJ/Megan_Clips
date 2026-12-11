@@ -54,6 +54,9 @@ pub struct Core {
     wake: (Mutex<u64>, Condvar),
     dirty: Mutex<Dirty>,
     pub recorder: crate::recorder::Recorder,
+    /// Whether the interface may use anything beyond signing in. See `account.rs`.
+    pub signed_in: AtomicBool,
+    pub updates: crate::updates::Updates,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -93,6 +96,8 @@ impl Core {
             wake: Default::default(),
             dirty: Default::default(),
             recorder: Default::default(),
+            signed_in: AtomicBool::new(false),
+            updates: Default::default(),
         }))
     }
 

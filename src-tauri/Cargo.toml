@@ -1,6 +1,6 @@
 [package]
 name = "megan"
-version = "1.0.2"
+version = "1.1.0"
 description = "MEGAN - personal AI-powered video clip library"
 edition = "2021"
 rust-version = "1.92"
@@ -22,6 +22,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
+argon2 = "0.5"
+rand_core = { version = "0.6", features = ["getrandom"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }

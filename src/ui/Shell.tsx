@@ -1,12 +1,13 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
   ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
+import { act, back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
 import { Bar, Slit } from "./bits";
 import { Logo, useName } from "./Brand";
+import { InstallButton } from "../pages/AccountSettings";
 import { clippedName } from "../pages/Clipping";
 import { Ambient, Backdrop, ViewerLight } from "./Scene";
 
@@ -69,6 +70,7 @@ function Sidebar() {
           </div>
         ))}
       </div>
+      <UpdateNow collapsed={collapsed} />
       <ClippingNow collapsed={collapsed} />
       {todo > 0 && (
         <button onClick={() => go({ page: stage.page })} aria-label={`${todo} jobs left`} className={`m-2.5 rounded-lg p-2.5 text-left hover:bg-white/5 ${collapsed ? "px-2" : ""}`}>
@@ -81,6 +83,21 @@ function Sidebar() {
         </button>
       )}
     </nav>
+  );
+}
+
+/** A newer version is out: one click downloads it, closes, installs and opens again. */
+function UpdateNow({ collapsed }: { collapsed: boolean }) {
+  const u = useStore((s) => s.info?.update), name = useName();
+  if (!u?.available) return null;
+  const text = `${name} ${u.available.version} is out`;
+  if (collapsed) return <button title={`${text}. Update now.`} aria-label={`${text}. Update now.`} disabled={u.downloading || u.installing} onClick={() => void act("install_update")} className="mx-2.5 mt-1 mb-1 grid h-9 place-items-center rounded-lg bg-accent-2/20 text-accent hover:bg-accent-2/30"><Download size={16} /></button>;
+  return (
+    <div className="mx-2.5 mt-1 mb-1 rounded-lg border border-line bg-white/[0.03] p-3">
+      <p className="font-medium">{text}</p>
+      <p className="mt-0.5 mb-2.5 text-xs text-faint">{u.installing ? "Installing. It'll open again by itself." : u.error ?? "Takes a few seconds, then opens again."}</p>
+      <InstallButton compact />
+    </div>
   );
 }
 

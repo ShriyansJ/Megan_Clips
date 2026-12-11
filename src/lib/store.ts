@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useMemo } from "react";
 import { create } from "zustand";
-import { call, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
+import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
 import { bestLabel, bytes, clipLength } from "./format";
 
 export type Page =
@@ -23,7 +23,7 @@ const prefs = (): Prefs => {
 };
 
 type State = {
-  ready: boolean; fatal: string | null; info: AppInfo | null;
+  ready: boolean; fatal: string | null; info: AppInfo | null; account: AccountState | null;
   clips: Clip[]; byId: Map<number, Clip>; games: Game[]; collections: Collection[]; queue: QueueInfo | null; queueTick: number;
   route: Route; history: Route[]; query: string; filters: Filters; prefs: Prefs;
   selected: Set<number>; anchor: number | null;
@@ -35,7 +35,7 @@ type State = {
 };
 
 export const useStore = create<State>(() => ({
-  ready: false, fatal: null, info: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
+  ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
   selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [], scene: null, clipping: null,
 }));
@@ -85,6 +85,24 @@ function coalesce(fn: () => Promise<void>) {
 }
 
 let started = false;
+/** Asks whether you're signed in. Until you are, nothing else in the library can be read. */
+export async function checkAccount() {
+  try {
+    const account = await call<AccountState>("account_state");
+    set({ account });
+    return account;
+  } catch (e) {
+    set({ fatal: String(e) });
+    return null;
+  }
+}
+
+/** Locks MEGAN again. Reloading clears everything the window had loaded. */
+export async function signOut() {
+  await act("sign_out");
+  location.reload();
+}
+
 export async function start() {
   if (started) return;
   started = true;

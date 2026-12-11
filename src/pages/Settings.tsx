@@ -6,6 +6,7 @@ import { ago } from "../lib/format";
 import { act, go, saveSettings, useStore } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
+import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
 import { pickFolder } from "./Welcome";
@@ -48,6 +49,7 @@ export function SettingsPage() {
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <PageHead title="Settings" />
       <div className="max-w-[980px] px-7 pb-16">
+        <AccountGroup />
         <Group title="Clips folders">
           <ul className="divide-y divide-line">
             {info.folders.map((f) => (
@@ -89,6 +91,8 @@ export function SettingsPage() {
           <Line label="Clips at once" hint="Fewer leaves more of your PC free while you play."><Select label="Clips at once" value={s.workers} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: String(n) }))} onChange={(workers) => void saveSettings({ workers })} className="w-20" /></Line>
           <Line label="FFmpeg" hint={info.ffmpeg ? `Version ${info.ffmpeg.version}, found automatically` : "Not found. Install it with winget install Gyan.FFmpeg, or choose its folder."}>{!info.ffmpeg && <button className="btn" onClick={() => void act("detect_ffmpeg")}>Check again</button>}<button className="btn" onClick={async () => { const d = await open({ directory: true, title: "Choose the folder containing ffmpeg.exe" }); if (d) await saveSettings({ ffmpegDir: d }); }}>Choose folder…</button></Line>
         </Group>
+
+        <UpdatesGroup />
 
         <Group title="Library data">
           <Line label="Back up" hint="Saves games, tags, favourites, collections and corrections to one file. Videos aren't included."><button className="btn" onClick={async () => { const dest = await save({ title: "Back up your library", defaultPath: `${app.replace(/[\\/:*?"<>|]/g, "").replace(/^[. ]+|[. ]+$/g, "") || DEFAULT_NAME} backup ${new Date().toISOString().slice(0, 10)}.db`, filters: db }); if (dest) await act("backup_database", { dest }, "Backup saved"); }}>Back up…</button></Line>

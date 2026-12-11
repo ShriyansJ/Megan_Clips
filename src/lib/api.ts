@@ -16,7 +16,7 @@ export type Game = {
 export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: number | null; available: boolean };
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
-  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean;
+  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean;
   clip: ClipSettings;
 };
 export type ClipSettings = {
@@ -40,7 +40,14 @@ export type ModelState =
 export type AppInfo = {
   version: string; dataDir: string; cacheDir: string; folders: Folder[]; settings: Settings;
   ffmpeg: { ffmpeg: string; version: string } | null; model: ModelState; modelName: string; ocrError: string | null;
-  scan: { running: boolean; found: number; error: string | null };
+  scan: { running: boolean; found: number; error: string | null }; update: UpdateState;
+};
+export type UpdateState = {
+  checking: boolean; checkedAt: number | null; available: { version: string; notes: string | null; date: string | null } | null;
+  progress: number | null; downloading: boolean; installing: boolean; error: string | null;
+};
+export type AccountState = {
+  exists: boolean; signedIn: boolean; username: string | null; email: string | null; staySignedIn: boolean; appName: string; logoImage: string | null;
 };
 export type Collection = { id: number; name: string; createdAt: number; clips: number[] };
 export type Counts = { queued: number; running: number; done: number; failed: number };

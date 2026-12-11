@@ -1,4 +1,5 @@
 //! MEGAN: a local, AI-organised library for video clips.
+mod account;
 mod ai;
 mod commands;
 mod db;
@@ -12,6 +13,7 @@ mod recorder;
 mod state;
 mod tray;
 mod trim;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -29,6 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // MEGAN_DATA_DIR keeps test libraries away from the real one.
             let data = match std::env::var_os("MEGAN_DATA_DIR") {
@@ -40,6 +43,7 @@ pub fn run() {
             tracing::info!("MEGAN {} starting, data in {}", app.package_info().version, data.display());
 
             let core = state::Core::new(app.handle().clone(), data)?;
+            account::start(&core);
             let recovered = queue::recover(&core.db.lock())?;
             let repaired = library::repair_cache(&core)?;
             if recovered + repaired > 0 {
@@ -57,13 +61,53 @@ pub fn run() {
             tray::build(&core)?;
             recorder::apply_hotkey(&core);
             recorder::start(&core);
+            updates::start(&core);
             let quiet = std::env::args().any(|a| a == tray::QUIET) && tray::stays(app.handle());
             if !quiet {
                 tray::show_window(app.handle());
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(move |invoke: tauri::ipc::Invoke| {
+            // Until you sign in, the window can only ask about signing in.
+            if !account::OPEN.contains(&invoke.message.command()) {
+                let open = invoke.message.webview_ref().app_handle().try_state::<Arc<state::Core>>().is_some_and(|c| account::signed_in(&c));
+                if !open {
+                    invoke.resolver.reject("Sign in first.");
+                    return true;
+                }
+            }
+            commands(invoke)
+        })
+        .build(tauri::generate_context!())
+        .expect("MEGAN could not start");
+    app.run(|app, event| match event {
+        // The last window closed. While clipping is on, the app carries on in the notification area.
+        tauri::RunEvent::ExitRequested { code: None, api, .. } if tray::stays(app) => api.prevent_exit(),
+        tauri::RunEvent::Exit => {
+            if let Some(core) = app.try_state::<Arc<state::Core>>() {
+                recorder::quit(&core);
+                let _ = core.db.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                tracing::info!("MEGAN closed");
+            }
+        }
+        _ => {}
+    });
+}
+
+/// Every command the interface can call. Only those in `account::OPEN` work before you sign in.
+fn commands(invoke: tauri::ipc::Invoke) -> bool {
+    let handler: fn(tauri::ipc::Invoke) -> bool = tauri::generate_handler![
+            commands::account_state,
+            commands::create_account,
+            commands::sign_in,
+            commands::reset_password,
+            commands::change_password,
+            commands::new_recovery_code,
+            commands::set_stay_signed_in,
+            commands::sign_out,
+            commands::check_for_update,
+            commands::install_update,
             commands::app_info,
             commands::save_settings,
             commands::clipping_info,
@@ -112,21 +156,8 @@ pub fn run() {
             commands::clear_cache,
             commands::backup_database,
             commands::restore_database,
-        ])
-        .build(tauri::generate_context!())
-        .expect("MEGAN could not start");
-    app.run(|app, event| match event {
-        // The last window closed. While clipping is on, the app carries on in the notification area.
-        tauri::RunEvent::ExitRequested { code: None, api, .. } if tray::stays(app) => api.prevent_exit(),
-        tauri::RunEvent::Exit => {
-            if let Some(core) = app.try_state::<Arc<state::Core>>() {
-                recorder::quit(&core);
-                let _ = core.db.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-                tracing::info!("MEGAN closed");
-            }
-        }
-        _ => {}
-    });
+    ];
+    handler(invoke)
 }
 
 fn start_logging(data: &std::path::Path) {
