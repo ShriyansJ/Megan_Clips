@@ -120,6 +120,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::download_model,
             commands::cancel_model_download,
             commands::add_folder,
+            commands::add_folders,
             commands::remove_folder,
             commands::set_folder_enabled,
             commands::rescan,

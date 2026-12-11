@@ -259,19 +259,52 @@ pub fn cancel_model_download(core: Ctx) {
 
 #[tauri::command(async)]
 pub fn add_folder(core: Ctx, path: String) -> Reply {
-    let root = PathBuf::from(&path);
-    if !root.is_dir() {
-        bail_reply("that folder does not exist or cannot be opened")?;
+    if let Some(why) = folder_problem(&core, Path::new(&path)) {
+        return Err(anyhow!("{why}").into());
     }
-    if core.data.starts_with(&root) && core.data != root && root.parent().is_none() {
-        bail_reply("choose a folder rather than a whole drive")?;
-    }
-    library::add_folder(&core, &path)?;
+    library::add_folders(&core, &[path])?;
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedFolders {
+    added: usize,
+    /// Folders that couldn't be added, each with the reason.
+    skipped: Vec<(String, String)>,
+}
+
+/// Several folders picked at once. Any that can't be used are skipped and reported; the rest are added.
+#[tauri::command(async)]
+pub fn add_folders(core: Ctx, paths: Vec<String>) -> Reply<AddedFolders> {
+    let (mut ok, mut skipped) = (Vec::new(), Vec::new());
+    for path in paths {
+        match folder_problem(&core, Path::new(&path)) {
+            Some(why) => skipped.push((path, why.to_owned())),
+            None if !ok.contains(&path) => ok.push(path),
+            None => {}
+        }
+    }
+    if ok.is_empty() {
+        let why = skipped.first().map_or("no folder was chosen".to_owned(), |(_, why)| why.clone());
+        return Err(anyhow!("{why}").into());
+    }
+    library::add_folders(&core, &ok)?;
+    Ok(AddedFolders { added: ok.len(), skipped })
 }
 
 fn bail_reply(msg: &str) -> anyhow::Result<()> {
     Err(anyhow!("{msg}"))
+}
+
+fn folder_problem(core: &Core, root: &Path) -> Option<&'static str> {
+    if !root.is_dir() {
+        Some("that folder does not exist or cannot be opened")
+    } else if core.data.starts_with(root) && core.data != root && root.parent().is_none() {
+        Some("choose a folder rather than a whole drive")
+    } else {
+        None
+    }
 }
 
 /// Stops tracking a folder. Records are kept (hidden), so adding it back restores tags and corrections.

@@ -9,7 +9,7 @@ import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Bra
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
-import { pickFolder } from "./Welcome";
+import { pickFolders } from "./Welcome";
 
 export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="grid gap-x-10 gap-y-3 border-t border-line py-7 first:border-0 first:pt-1 min-[1080px]:grid-cols-[180px_minmax(0,1fr)]"><h2 className="h-sec">{title}</h2><div className="min-w-0">{children}</div></section>
@@ -61,7 +61,7 @@ export function SettingsPage() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 mb-4 flex gap-2"><button className="btn" onClick={() => void pickFolder()}><FolderPlus size={15} />Add folder</button><button className="btn" disabled={info.scan.running} onClick={() => void act("rescan")}><FolderSync size={15} />{info.scan.running ? "Scanning…" : "Scan now"}</button></div>
+          <div className="mt-3 mb-4 flex gap-2"><button className="btn" title="Hold Ctrl to pick several" onClick={() => void pickFolders()}><FolderPlus size={15} />Add folders</button><button className="btn" disabled={info.scan.running} onClick={() => void act("rescan")}><FolderSync size={15} />{info.scan.running ? "Scanning…" : "Scan now"}</button></div>
           <Line label="Watch for new clips" hint="Adds recordings to your library as soon as they're saved."><Switch label="Watch for new clips" on={s.watchFolders} onChange={(watchFolders) => void saveSettings({ watchFolders })} /></Line>
         </Group>
 

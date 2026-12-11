@@ -125,7 +125,7 @@ pub fn ensure_folder(core: &Arc<Core>) -> Result<PathBuf> {
     std::fs::create_dir_all(&dir).with_context(|| format!("the clips folder {} could not be used", dir.display()))?;
     let covered = db::folders(&core.db.lock())?.iter().any(|f| f.enabled && is_inside(&dir, Path::new(&f.path)));
     if !covered {
-        crate::library::add_folder(core, &dir.to_string_lossy())?;
+        crate::library::add_folders(core, &[dir.to_string_lossy().into_owned()])?;
     }
     Ok(dir)
 }

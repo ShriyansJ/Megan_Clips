@@ -74,11 +74,16 @@ fn walk(root: &Path, skip: &Path) -> (Vec<Found>, bool) {
 }
 
 /// Starts tracking a folder, or turns it back on.
-pub fn add_folder(core: &Arc<Core>, path: &str) -> Result<()> {
-    core.db.lock().execute(
-        "INSERT INTO folders(path,added_at) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET enabled=1",
-        params![path, now_ms()],
-    )?;
+/// Adds any number of folders, then looks through all of them in one scan.
+pub fn add_folders(core: &Arc<Core>, paths: &[String]) -> Result<()> {
+    {
+        let mut conn = core.db.lock();
+        let tx = conn.transaction()?;
+        for path in paths {
+            tx.execute("INSERT INTO folders(path,added_at) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET enabled=1", params![path, now_ms()])?;
+        }
+        tx.commit()?;
+    }
     core.allow_assets()?;
     refresh_watcher(core)?;
     scan_in_background(core);
