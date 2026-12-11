@@ -1,0 +1,99 @@
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { FolderPlus, FolderSync, Trash2 } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import type { Folder } from "../lib/api";
+import { ago } from "../lib/format";
+import { act, go, saveSettings, useStore } from "../lib/store";
+import { Confirm, PageHead, Select, Switch } from "../ui/bits";
+import { ManageGames } from "./Games";
+import { ModelCard } from "./Processing";
+import { pickFolder } from "./Welcome";
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="grid gap-x-10 gap-y-3 border-t border-line py-7 first:border-0 first:pt-1 min-[1080px]:grid-cols-[180px_minmax(0,1fr)]"><h2 className="h-sec">{title}</h2><div className="min-w-0">{children}</div></section>
+);
+const Line = ({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) => (
+  <div className="flex items-center justify-between gap-8 py-2.5 first:pt-0"><div className="min-w-0"><p className="font-medium">{label}</p>{hint && <p className="text-muted">{hint}</p>}</div><div className="flex shrink-0 items-center gap-2">{children}</div></div>
+);
+
+/** Commits when you let go, because each change re-scores the whole library. */
+function Threshold({ label, hint, value, min, max, onSave }: { label: string; hint: string; value: number; min: number; max: number; onSave: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const commit = () => v !== value && onSave(v);
+  return (
+    <Line label={label} hint={hint}>
+      <input type="range" aria-label={label} className="range !w-44" min={min} max={max} value={v} style={{ "--v": `${((v - min) / (max - min)) * 100}%` } as CSSProperties} onChange={(e) => setV(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <span className="num w-11 text-right font-medium">{v}%</span>
+    </Line>
+  );
+}
+
+export function SettingsPage() {
+  const info = useStore((s) => s.info!), s = info.settings;
+  const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
+  const db = [{ name: "MEGAN library", extensions: ["db"] }];
+  const hero = async () => { const image = await open({ title: "Choose an Overview image", filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }] }); if (image) await act("set_hero_image", { image }, "Overview image updated"); };
+  const change = async (f: Folder) => {
+    const path = await open({ directory: true, title: "Choose the new clips folder", defaultPath: f.path });
+    if (!path || path === f.path) return;
+    await act("remove_folder", { id: f.id });
+    await act("add_folder", { path }, "Clips folder changed");
+  };
+  return (
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <PageHead title="Settings" />
+      <div className="max-w-[980px] px-7 pb-16">
+        <Group title="Clips folders">
+          <ul className="divide-y divide-line">
+            {info.folders.map((f) => (
+              <li key={f.id} className="flex items-center gap-2 py-2.5 first:pt-0">
+                <div className="min-w-0 flex-1 pr-3"><p className="selectable truncate font-medium" title={f.path}>{f.path}</p><p className={f.available ? "text-muted" : "text-warn"}>{!f.available ? "Not reachable right now. Its clips are kept until it's back." : f.enabled ? `Scanned ${ago(f.lastScanAt)}` : "Not being scanned"}</p></div>
+                <button className="btn btn-ghost" onClick={() => void change(f)}>Change</button>
+                <button className="btn btn-ghost btn-icon" aria-label={`Remove ${f.path}`} onClick={() => setRemoving(f)}><Trash2 size={15} /></button>
+                <Switch label={`Scan ${f.path}`} on={f.enabled} onChange={(enabled) => void act("set_folder_enabled", { id: f.id, enabled })} />
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 mb-4 flex gap-2"><button className="btn" onClick={() => void pickFolder()}><FolderPlus size={15} />Add folder</button><button className="btn" disabled={info.scan.running} onClick={() => void act("rescan")}><FolderSync size={15} />{info.scan.running ? "Scanning…" : "Scan now"}</button></div>
+          <Line label="Watch for new clips" hint="Adds recordings to your library as soon as they're saved."><Switch label="Watch for new clips" on={s.watchFolders} onChange={(watchFolders) => void saveSettings({ watchFolders })} /></Line>
+        </Group>
+
+        <Group title="AI recognition">
+          <div className="mb-4"><ModelCard /></div>
+          <Line label="Categorise clips automatically" hint="Send new clips to the AI once they're imported."><Switch label="Categorise clips automatically" on={s.autoCategorise} onChange={(autoCategorise) => void saveSettings({ autoCategorise })} /></Line>
+          <Threshold label="Accept without review" hint="At or above this confidence, a clip is simply sorted." value={s.autoThreshold} min={50} max={100} onSave={(v) => void saveSettings({ autoThreshold: v, reviewThreshold: Math.min(v, s.reviewThreshold) })} />
+          <Threshold label="Sort, but ask me" hint="Between here and the level above, it's sorted and flagged. Below, it goes to Unsorted." value={s.reviewThreshold} min={20} max={s.autoThreshold} onSave={(reviewThreshold) => void saveSettings({ reviewThreshold })} />
+        </Group>
+
+        <Group title="Highlights">
+          <Line label="Find my best rounds" hint="Reads the kill feed in Valorant clips to count your kills and mark when they happen."><Switch label="Find my best rounds" on={s.findHighlights} onChange={(findHighlights) => void saveSettings({ findHighlights })} /></Line>
+        </Group>
+
+        <Group title="Games"><ManageGames /></Group>
+
+        <Group title="Appearance">
+          <Line label="Overview image" hint={s.heroImage ? "Using your own picture behind the latest clip." : "Your latest clip plays here. You can use a picture instead."}>{s.heroImage && <button className="btn btn-ghost" onClick={() => void act("set_hero_image", { image: null })}>Use latest clip</button>}<button className="btn" onClick={() => void hero()}>Choose image…</button></Line>
+          <Line label="Live previews" hint="Play clips when you point at them, and on the Overview."><Switch label="Live previews" on={s.hoverPreview} onChange={(hoverPreview) => void saveSettings({ hoverPreview })} /></Line>
+          <Line label="Thumbnail quality" hint="Applies to new clips. Rebuild thumbnails in Storage Manager to update the rest."><Select label="Thumbnail quality" value={s.thumbWidth} options={[{ value: 480, label: "Compact" }, { value: 640, label: "Standard" }, { value: 960, label: "High" }, { value: 1280, label: "Highest" }]} onChange={(thumbWidth) => void saveSettings({ thumbWidth })} className="w-32" /></Line>
+        </Group>
+
+        <Group title="Processing">
+          <Line label="Background processing" hint="Pausing keeps the queue. It carries on where it stopped, even after a restart."><Switch label="Background processing" on={!s.paused} onChange={(on) => void saveSettings({ paused: !on })} /></Line>
+          <Line label="Clips at once" hint="Fewer leaves more of your PC free while you play."><Select label="Clips at once" value={s.workers} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: String(n) }))} onChange={(workers) => void saveSettings({ workers })} className="w-20" /></Line>
+          <Line label="FFmpeg" hint={info.ffmpeg ? `Version ${info.ffmpeg.version}, found automatically` : "Not found. Install it with winget install Gyan.FFmpeg, or choose its folder."}>{!info.ffmpeg && <button className="btn" onClick={() => void act("detect_ffmpeg")}>Check again</button>}<button className="btn" onClick={async () => { const d = await open({ directory: true, title: "Choose the folder containing ffmpeg.exe" }); if (d) await saveSettings({ ffmpegDir: d }); }}>Choose folder…</button></Line>
+        </Group>
+
+        <Group title="Library data">
+          <Line label="Back up" hint="Saves games, tags, favourites, collections and corrections to one file. Videos aren't included."><button className="btn" onClick={async () => { const dest = await save({ title: "Back up MEGAN", defaultPath: `MEGAN backup ${new Date().toISOString().slice(0, 10)}.db`, filters: db }); if (dest) await act("backup_database", { dest }, "Backup saved"); }}>Back up…</button></Line>
+          <Line label="Restore" hint="Replaces the current library data with a backup."><button className="btn" onClick={async () => { const src = await open({ title: "Choose a MEGAN backup", filters: db }); if (src) setRestoring(src); }}>Restore…</button></Line>
+          <Line label="Thumbnail and playback cache" hint="See what MEGAN stores, and clear it."><button className="btn" onClick={() => go({ page: "storage" })}>Storage Manager</button></Line>
+          <Line label="Data and logs" hint={<span className="selectable break-all">{info.dataDir}</span>}><button className="btn" onClick={() => void act("open_data_folder")}>Open folder</button></Line>
+        </Group>
+        <p className="border-t border-line pt-6 text-faint">MEGAN {info.version}</p>
+      </div>
+      {removing && <Confirm title="Remove this folder?" action="Remove folder" body={<><span className="text-text">{removing.path}</span> leaves your library. The videos stay on your PC, and tags and corrections come back if you add it again.</>} onClose={() => setRemoving(null)} onYes={() => void act("remove_folder", { id: removing.id }, "Folder removed")} />}
+      {restoring && <Confirm title="Restore this backup?" action="Restore" body="Your current games, tags, favourites and collections are replaced. A copy of the current library is saved in MEGAN's data folder first." onClose={() => setRestoring(null)} onYes={() => void act("restore_database", { src: restoring }, "Library restored")} />}
+    </div>
+  );
+}

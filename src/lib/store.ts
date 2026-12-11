@@ -1,0 +1,250 @@
+import { listen } from "@tauri-apps/api/event";
+import { useMemo } from "react";
+import { create } from "zustand";
+import { call, type AppInfo, type Clip, type Collection, type Game, type QueueInfo, type Settings } from "./api";
+import { bestLabel } from "./format";
+
+export type Page =
+  | "overview" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "search" | "similar"
+  | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
+export type Route = { page: Page; id?: number };
+export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";
+export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5" };
+export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any" };
+export type Toast = { id: number; text: string; tone: "ok" | "bad" };
+type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean };
+
+const PREFS = "megan.prefs";
+const prefs = (): Prefs => {
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false };
+  try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
+};
+
+type State = {
+  ready: boolean; fatal: string | null; info: AppInfo | null;
+  clips: Clip[]; byId: Map<number, Clip>; games: Game[]; collections: Collection[]; queue: QueueInfo | null; queueTick: number;
+  route: Route; history: Route[]; query: string; filters: Filters; prefs: Prefs;
+  selected: Set<number>; anchor: number | null;
+  viewer: { id: number; list: number[]; at?: number } | null;
+  menu: { x: number; y: number; ids: number[]; collection?: number } | null;
+  toasts: Toast[];
+};
+
+export const useStore = create<State>(() => ({
+  ready: false, fatal: null, info: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
+  route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
+  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [],
+}));
+const { setState: set, getState: get } = useStore;
+
+// ---------------------------------------------------------------- loading and live updates
+
+const index = (clips: Clip[]) => ({ clips, byId: new Map(clips.map((c) => [c.id, c])) });
+
+async function reload() {
+  const [clips, games, collections] = await Promise.all([call<Clip[]>("list_clips", { ids: null }), call<Game[]>("list_games"), call<Collection[]>("list_collections")]);
+  set((s) => {
+    const next = index(clips);
+    return { ...next, games, collections, selected: new Set([...s.selected].filter((id) => next.byId.has(id))) };
+  });
+}
+
+async function patch(ids: number[]) {
+  const fresh = new Map((await call<Clip[]>("list_clips", { ids })).map((c) => [c.id, c]));
+  const asked = new Set(ids);
+  set((s) => {
+    const seen = new Set<number>();
+    const clips = s.clips.flatMap((c) => {
+      if (!asked.has(c.id)) return [c];
+      seen.add(c.id);
+      const f = fresh.get(c.id);
+      return f ? [f] : [];
+    });
+    for (const [id, c] of fresh) if (!seen.has(id)) clips.push(c);
+    return index(clips);
+  });
+}
+
+const refreshInfo = async () => set({ info: await call<AppInfo>("app_info") });
+const refreshQueue = async () => { const queue = await call<QueueInfo>("queue_info"); set((s) => ({ queue, queueTick: s.queueTick + 1 })); };
+export const refreshCollections = async () => set({ collections: await call<Collection[]>("list_collections") });
+
+/** Runs at most one at a time and once more if asked again meanwhile, so bursts of events stay cheap. */
+function coalesce(fn: () => Promise<void>) {
+  let running = false, again = false;
+  return async () => {
+    if (running) { again = true; return; }
+    running = true;
+    do { again = false; try { await fn(); } catch (e) { console.error(e); } } while (again);
+    running = false;
+  };
+}
+
+let started = false;
+export async function start() {
+  if (started) return;
+  started = true;
+  const info = coalesce(refreshInfo), queue = coalesce(refreshQueue), library = coalesce(reload);
+  try {
+    await listen("app", info);
+    await listen("queue", queue);
+    await listen("library", library);
+    await listen<number[]>("clips", (e) => void patch(e.payload).catch(console.error));
+    await Promise.all([refreshInfo(), reload(), refreshQueue()]);
+    set({ ready: true });
+  } catch (e) {
+    set({ fatal: String(e) });
+  }
+}
+
+// ---------------------------------------------------------------- actions
+
+let toastId = 0;
+export function toast(text: string, tone: Toast["tone"] = "ok") {
+  const id = ++toastId;
+  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }));
+  setTimeout(() => dismiss(id), tone === "bad" ? 7000 : 3200);
+}
+export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+
+/** Runs a backend action and tells the user if it fails. Resolves to undefined on failure. */
+export async function act<T = void>(cmd: string, args?: Record<string, unknown>, done?: string): Promise<T | undefined> {
+  try {
+    const r = await call<T>(cmd, args);
+    if (done) toast(done);
+    return r;
+  } catch (e) {
+    const text = String(e);
+    toast(text.charAt(0).toUpperCase() + text.slice(1), "bad");
+    return undefined;
+  }
+}
+
+export function go(route: Route) {
+  const { route: now, history } = get();
+  const same = now.page === route.page && now.id === route.id;
+  set({ route, history: same ? history : [...history.slice(-30), now], viewer: null, selected: new Set(), anchor: null, menu: null, ...(same ? {} : { filters: NO_FILTERS, query: "" }) });
+}
+export function back() {
+  const { history } = get();
+  const last = history.at(-1);
+  if (last) set({ route: last, history: history.slice(0, -1), selected: new Set(), filters: NO_FILTERS, query: "" });
+}
+export function setPrefs(p: Partial<Prefs>) {
+  const next = { ...get().prefs, ...p };
+  set({ prefs: next });
+  try { localStorage.setItem(PREFS, JSON.stringify(next)); } catch { /* preferences are optional */ }
+}
+/** Searching from a page without a clip list jumps to All Clips. */
+const SEARCHABLE: Page[] = ["clips", "game", "favourites", "recent", "timeline", "collection", "highlights"];
+export function setQuery(query: string) {
+  if (query && !SEARCHABLE.includes(get().route.page)) go({ page: "clips" });
+  set({ query });
+}
+export const setFilters = (f: Partial<Filters>) => set((s) => ({ filters: { ...s.filters, ...f } }));
+export const openViewer = (id: number, list: number[], at?: number) => set({ viewer: { id, list, at }, menu: null });
+export const closeViewer = () => set({ viewer: null });
+export const clearSelection = () => set({ selected: new Set(), anchor: null });
+
+export function select(id: number, list: number[], mode: "toggle" | "range") {
+  set((s) => {
+    const selected = new Set(s.selected);
+    if (mode === "range" && s.anchor != null) {
+      const a = list.indexOf(s.anchor), b = list.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) selected.add(x);
+        return { selected };
+      }
+    }
+    if (!selected.delete(id)) selected.add(id);
+    return { selected, anchor: id };
+  });
+}
+export const selectAll = (list: number[]) => set({ selected: new Set(list) });
+
+export async function saveSettings(p: Partial<Settings>) {
+  const info = get().info;
+  if (!info) return;
+  const settings = { ...info.settings, ...p };
+  set({ info: { ...info, settings } }); // respond at once; the backend confirms or corrects it
+  await act("save_settings", { settings });
+  await refreshInfo();
+}
+export async function setFavourite(ids: number[], on: boolean) {
+  await act("set_favourite", { ids, on });
+}
+export async function setInCollection(id: number, clipIds: number[], on: boolean, done?: string) {
+  await act("set_in_collection", { id, clipIds, on }, done);
+  await refreshCollections();
+}
+
+// ---------------------------------------------------------------- derived data
+
+const SORTS: Record<Sort, (a: Clip, b: Clip) => number> = {
+  newest: (a, b) => b.recordedAt - a.recordedAt,
+  oldest: (a, b) => a.recordedAt - b.recordedAt,
+  longest: (a, b) => (b.duration ?? 0) - (a.duration ?? 0),
+  shortest: (a, b) => (a.duration ?? Infinity) - (b.duration ?? Infinity),
+  largest: (a, b) => b.size - a.size,
+  smallest: (a, b) => a.size - b.size,
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+  best: (a, b) => (b.best ?? 0) - (a.best ?? 0) || b.recordedAt - a.recordedAt,
+};
+export const SORT_LABELS: Record<Sort, string> = {
+  newest: "Newest first", oldest: "Oldest first", longest: "Longest", shortest: "Shortest", largest: "Largest file", smallest: "Smallest file", name: "Name", best: "Most kills",
+};
+
+export function filterClips(clips: Clip[], query: string, f: Filters, gameName: (id: number | null) => string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const since = f.date === "any" ? 0 : Date.now() - Number(f.date) * 86400_000;
+  return clips.filter((c) => {
+    if (f.game === "unsorted" ? c.gameId != null : f.game !== "any" && c.gameId !== f.game) return false;
+    if (f.favourites && !c.favourite) return false;
+    if (f.review && !c.needsReview) return false;
+    if (f.tag && !c.tags.includes(f.tag)) return false;
+    if (f.best !== "any" && (c.best ?? 0) < Number(f.best)) return false;
+    if (c.recordedAt < since) return false;
+    const d = c.duration ?? 0;
+    if (f.length === "15" && d >= 15) return false;
+    if (f.length === "30" && (d < 15 || d >= 31)) return false;
+    if (f.length === "60" && (d < 31 || d >= 60)) return false;
+    if (f.length === "more" && d < 60) return false;
+    if (!words.length) return true;
+    const hay = `${c.name} ${gameName(c.gameId)} ${c.tags.join(" ")} ${c.sourceTitle ?? ""} ${bestLabel(c.best) ?? ""}${c.best === 5 ? " 5k" : ""}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+export function useGameMap() {
+  const games = useStore((s) => s.games);
+  return useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
+}
+
+/** Applies the current search, filters and sort to a page's clips. */
+export function useVisible(clips: Clip[]) {
+  const query = useStore((s) => s.query), filters = useStore((s) => s.filters), sort = useStore((s) => s.prefs.sort);
+  const games = useGameMap();
+  return useMemo(
+    () => filterClips(clips, query, filters, (id) => (id == null ? "unsorted" : games.get(id)?.name ?? "")).sort(SORTS[sort]),
+    [clips, query, filters, sort, games],
+  );
+}
+
+export type GameStats = { game: Game | null; clips: Clip[]; size: number; duration: number; latest: Clip | null };
+/** Per-game totals, biggest first. `game: null` is Unsorted. */
+export function useGameStats(): GameStats[] {
+  const clips = useStore((s) => s.clips), games = useStore((s) => s.games);
+  return useMemo(() => {
+    const groups = new Map<number | null, GameStats>(games.map((g) => [g.id, { game: g, clips: [], size: 0, duration: 0, latest: null }]));
+    groups.set(null, { game: null, clips: [], size: 0, duration: 0, latest: null });
+    for (const c of clips) {
+      const g = groups.get(c.gameId) ?? groups.get(null)!;
+      g.clips.push(c);
+      g.size += c.size;
+      g.duration += c.duration ?? 0;
+      if (!g.latest || c.recordedAt > g.latest.recordedAt) g.latest = c;
+    }
+    const rank = (g: GameStats) => (g.game == null ? 2 : g.game.kind === "other" ? 1 : 0);
+    return [...groups.values()].sort((a, b) => rank(a) - rank(b) || b.clips.length - a.clips.length);
+  }, [clips, games]);
+}

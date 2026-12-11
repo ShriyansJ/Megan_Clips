@@ -1,0 +1,151 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ScanEye, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
+import { Bar, Eye } from "./bits";
+
+const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
+  { title: "Library", items: [
+    { page: "overview", label: "Overview", icon: Home }, { page: "clips", label: "All Clips", icon: Clapperboard },
+    { page: "games", label: "Game Library", icon: Gamepad2 }, { page: "favourites", label: "Favourites", icon: Heart },
+    { page: "recent", label: "Recently Added", icon: Clock3 }, { page: "timeline", label: "Timeline", icon: CalendarRange },
+  ] },
+  { title: "Discover", items: [
+    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
+  ] },
+  { title: "System", items: [
+    { page: "import", label: "Import Queue", icon: FolderInput }, { page: "ai", label: "AI Processing", icon: WandSparkles },
+    { page: "storage", label: "Storage Manager", icon: HardDrive }, { page: "settings", label: "Settings", icon: Settings },
+  ] },
+];
+const PARENT: Partial<Record<Page, Page>> = { game: "games", collection: "collections" };
+
+function Sidebar() {
+  const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed);
+  const queue = useStore((s) => s.queue), paused = useStore((s) => s.info?.settings.paused), model = useStore((s) => s.info?.model.state);
+  const current = PARENT[page] ?? page;
+  const indexing = queue ? queue.index.queued + queue.index.running : 0;
+  // Importing comes first, so report one stage at a time rather than a total that grows as it works.
+  const thinking = queue && model === "ready" ? queue.classify.queued + queue.classify.running : 0;
+  const hunting = queue ? queue.highlight.queued + queue.highlight.running : 0;
+  const stage = indexing ? { left: indexing, done: queue!.index.done, label: "Importing clips", page: "import" as Page }
+    : thinking ? { left: thinking, done: queue!.classify.done, label: "Recognising games", page: "ai" as Page }
+    : { left: hunting, done: queue?.highlight.done ?? 0, label: "Finding highlights", page: "highlights" as Page };
+  const todo = stage.left, total = stage.done + todo;
+  const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0 };
+  return (
+    <nav aria-label="Main" className={`flex h-full shrink-0 flex-col border-r border-line bg-side transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
+      <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
+        <Eye size={30} busy={todo > 0 && !paused} className="pointer-events-none shrink-0" />
+        {!collapsed && <span className="pointer-events-none font-display text-[16px] font-semibold tracking-[0.02em]">MEGAN</span>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3">
+        {NAV.map((g) => (
+          <div key={g.title} className="mt-3.5 first:mt-1">
+            {collapsed ? <div className="mx-2 mb-2 border-t border-line" /> : <p className="mb-1 px-2.5 text-[12px] text-faint">{g.title}</p>}
+            {g.items.map(({ page: p, label, icon: Icon }) => (
+              <button key={p} title={collapsed ? label : undefined} aria-label={label} aria-current={current === p ? "page" : undefined} onClick={() => go({ page: p })}
+                className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-accent-soft text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
+                <Icon size={17} strokeWidth={1.8} className={current === p ? "text-accent" : ""} />
+                {!collapsed && <span className="flex-1 truncate text-left font-medium">{label}</span>}
+                {!!badge[p] && (collapsed
+                  ? <span className="absolute top-1.5 right-2 size-1.5 rounded-full bg-warn" />
+                  : <span className="num rounded-md bg-warn/15 px-1.5 text-xs font-medium text-warn">{badge[p]! > 999 ? "999+" : badge[p]}</span>)}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      {todo > 0 && (
+        <button onClick={() => go({ page: stage.page })} aria-label={`${todo} jobs left`} className={`m-2.5 rounded-lg p-2.5 text-left hover:bg-white/5 ${collapsed ? "px-2" : ""}`}>
+          {!collapsed && (
+            <span className="num mb-2 flex justify-between text-xs text-muted">
+              <span>{paused ? "Paused" : stage.label}</span><span>{todo.toLocaleString()} left</span>
+            </span>
+          )}
+          <Bar label="Background progress" value={total ? 1 - todo / total : 0} />
+        </button>
+      )}
+    </nav>
+  );
+}
+
+export function WindowControls() {
+  const [max, setMax] = useState(false);
+  const w = getCurrentWindow();
+  useEffect(() => {
+    const sync = () => void w.isMaximized().then(setMax);
+    sync();
+    const off = w.onResized(sync);
+    return () => void off.then((f) => f());
+  }, []);
+  const cls = "grid h-full w-[46px] place-items-center text-muted hover:text-text focus-visible:outline-offset-[-3px]";
+  return (
+    <div className="flex h-9 shrink-0 self-start">
+      <button tabIndex={-1} aria-label="Minimise" className={`${cls} hover:bg-white/8`} onClick={() => void w.minimize()}><Minus size={15} /></button>
+      <button tabIndex={-1} aria-label={max ? "Restore" : "Maximise"} className={`${cls} hover:bg-white/8`} onClick={() => void w.toggleMaximize()}>{max ? <Restore size={12} className="-scale-x-100" /> : <Square size={12} />}</button>
+      <button tabIndex={-1} aria-label="Close" className={`${cls} hover:bg-[#d83b4b] hover:!text-white`} onClick={() => void w.close()}><X size={16} /></button>
+    </div>
+  );
+}
+
+function TopBar() {
+  const query = useStore((s) => s.query), canBack = useStore((s) => s.history.length > 0), collapsed = useStore((s) => s.prefs.collapsed);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest?.("input,textarea");
+      if ((e.ctrlKey && (e.key === "k" || e.key === "f")) || (e.key === "/" && !typing)) {
+        e.preventDefault();
+        useStore.setState({ viewer: null });
+        requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); });
+      }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  return (
+    <div data-tauri-drag-region className="flex h-[60px] shrink-0 items-center gap-1.5 pl-4">
+      <button className="btn btn-ghost btn-icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title="Toggle sidebar" onClick={() => setPrefs({ collapsed: !collapsed })}><PanelLeft size={17} /></button>
+      <button className="btn btn-ghost btn-icon" aria-label="Back" title="Back" disabled={!canBack} onClick={back}><ArrowLeft size={17} /></button>
+      <div className="relative ml-1.5 w-full max-w-[440px]">
+        <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+        <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
+          aria-label="Search clips" placeholder="Search names, games and tags" spellCheck={false} className="field w-full !bg-panel pr-16 pl-9" />
+        {query
+          ? <button className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-text" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={14} /></button>
+          : <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-sans text-xs text-faint">Ctrl K</kbd>}
+      </div>
+      <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
+      <WindowControls />
+    </div>
+  );
+}
+
+export function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed right-5 bottom-5 z-[60] flex flex-col items-end gap-2">
+      {toasts.map((t) => (
+        <button key={t.id} onClick={() => dismiss(t.id)} className="pop pointer-events-auto flex max-w-md animate-in items-center gap-2.5 px-3.5 py-2.5 text-left">
+          <span className={`size-2 shrink-0 rounded-full ${t.tone === "bad" ? "bg-bad" : "bg-good"}`} />{t.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Shell({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
+  return (
+    <div className="flex h-full">
+      <Sidebar />
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main className="relative min-h-0 flex-1">{children}{overlay}</main>
+      </div>
+    </div>
+  );
+}

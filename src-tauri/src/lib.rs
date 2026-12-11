@@ -1,0 +1,129 @@
+//! MEGAN: a local, AI-organised library for video clips.
+mod ai;
+mod commands;
+mod db;
+mod games;
+mod highlights;
+mod library;
+mod media;
+mod queue;
+mod state;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::Manager;
+
+pub fn run() {
+    let mut builder = tauri::Builder::default();
+    // A test library may run beside the real one; two windows on the same library may not.
+    if std::env::var_os("MEGAN_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    let app = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // MEGAN_DATA_DIR keeps test libraries away from the real one.
+            let data = match std::env::var_os("MEGAN_DATA_DIR") {
+                Some(d) => PathBuf::from(d),
+                None => app.path().app_local_data_dir()?,
+            };
+            std::fs::create_dir_all(data.join("logs"))?;
+            start_logging(&data);
+            tracing::info!("MEGAN {} starting, data in {}", app.package_info().version, data.display());
+
+            let core = state::Core::new(app.handle().clone(), data)?;
+            let recovered = queue::recover(&core.db.lock())?;
+            let repaired = library::repair_cache(&core)?;
+            if recovered + repaired > 0 {
+                tracing::info!("resuming {recovered} interrupted jobs, rebuilding {repaired} thumbnails");
+            }
+            core.allow_assets()?;
+            queue::enqueue_highlights(&core)?;
+            app.manage(core.clone());
+            core.start_notifier();
+            queue::start(&core);
+            if let Err(e) = library::refresh_watcher(&core) {
+                tracing::error!("folder monitoring unavailable: {e:#}");
+            }
+            library::scan_in_background(&core);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::save_settings,
+            commands::detect_ffmpeg,
+            commands::download_model,
+            commands::cancel_model_download,
+            commands::add_folder,
+            commands::remove_folder,
+            commands::set_folder_enabled,
+            commands::rescan,
+            commands::list_clips,
+            commands::clip_detail,
+            commands::set_game,
+            commands::confirm_games,
+            commands::reanalyse,
+            commands::set_favourite,
+            commands::add_tag,
+            commands::remove_tag,
+            commands::reveal_clip,
+            commands::open_clip_externally,
+            commands::open_data_folder,
+            commands::make_playable,
+            commands::refine_strip,
+            commands::list_games,
+            commands::create_game,
+            commands::update_game,
+            commands::delete_game,
+            commands::set_game_cover,
+            commands::set_hero_image,
+            commands::list_collections,
+            commands::save_collection,
+            commands::delete_collection,
+            commands::set_in_collection,
+            commands::queue_info,
+            commands::queue_items,
+            commands::retry_jobs,
+            commands::search_clips,
+            commands::similar_clips,
+            commands::cache_info,
+            commands::clear_cache,
+            commands::backup_database,
+            commands::restore_database,
+        ])
+        .build(tauri::generate_context!())
+        .expect("MEGAN could not start");
+    app.run(|app, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Some(core) = app.try_state::<Arc<state::Core>>() {
+                let _ = core.db.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                tracing::info!("MEGAN closed");
+            }
+        }
+    });
+}
+
+fn start_logging(data: &std::path::Path) {
+    use tracing_subscriber::{fmt, prelude::*, EnvFilter};
+    let Ok(file) = tracing_appender::rolling::Builder::new()
+        .rotation(tracing_appender::rolling::Rotation::DAILY)
+        .filename_prefix("megan")
+        .filename_suffix("log")
+        .max_log_files(7)
+        .build(data.join("logs"))
+    else {
+        return;
+    };
+    let filter = EnvFilter::try_from_env("MEGAN_LOG").unwrap_or_else(|_| EnvFilter::new("warn,megan_lib=info,ort=error"));
+    let _ = tracing_subscriber::registry()
+        .with(filter)
+        .with(fmt::layer().with_ansi(false).with_writer(file))
+        .with(cfg!(debug_assertions).then(|| fmt::layer().with_writer(std::io::stderr)))
+        .try_init();
+}

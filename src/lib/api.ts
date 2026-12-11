@@ -1,0 +1,50 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+
+export type Clip = {
+  id: number; path: string; name: string; ext: string; size: number; mtime: number; addedAt: number; recordedAt: number;
+  duration: number | null; width: number | null; height: number | null; fps: number | null; sourceTitle: string | null;
+  gameId: number | null; gameSource: "ai" | "manual" | null; confidence: number | null; needsReview: boolean;
+  favourite: boolean; tags: string[]; cacheKey: string | null; indexState: JobStatus; aiState: JobStatus | "none";
+  /** Kills in the best round, or null if this clip has not been looked at. `moments` are in seconds. */
+  best: number | null; moments: number[];
+};
+export type JobStatus = "queued" | "running" | "done" | "failed";
+export type Game = {
+  id: number; slug: string; name: string; kind: "builtin" | "custom" | "other"; colour: string; enabled: boolean;
+  aliases: string[]; prompts: string[]; coverPath: string | null;
+};
+export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: number | null; available: boolean };
+export type Settings = {
+  watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
+  workers: number; paused: boolean; ffmpegDir: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean;
+};
+export type ModelState =
+  | { state: "missing" } | { state: "downloading"; done: number; total: number }
+  | { state: "ready"; device: string | null } | { state: "failed"; message: string };
+export type AppInfo = {
+  version: string; dataDir: string; cacheDir: string; folders: Folder[]; settings: Settings;
+  ffmpeg: { ffmpeg: string; version: string } | null; model: ModelState; modelName: string; ocrError: string | null;
+  scan: { running: boolean; found: number; error: string | null };
+};
+export type Collection = { id: number; name: string; createdAt: number; clips: number[] };
+export type Counts = { queued: number; running: number; done: number; failed: number };
+export type QueueInfo = {
+  discovered: number; index: Counts; classify: Counts; highlight: Counts; categorised: number; needsReview: number; unsorted: number; perMinute: number;
+};
+export type QueueItem = {
+  id: number; clipId: number; name: string; kind: "index" | "classify" | "highlight"; status: JobStatus; attempts: number; error: string | null; at: number | null;
+};
+export type Evidence = {
+  gameId: number; name: string; score: number; vision: number; text: number; textHits: string[];
+  metadata: number; metadataHit: string | null; corrections: number;
+};
+export type ClipDetail = {
+  videoCodec: string | null; audioCodec: string | null; audioTracks: number | null; bitrate: number | null; container: string | null;
+  strip: string | null; stripExact: boolean; stripTimes: number[]; proxy: string | null; collections: number[]; indexError: string | null; aiError: string | null;
+  prediction: { gameId: number | null; confidence: number; evidence: Evidence[]; at: number } | null;
+};
+export type Match = { id: number; score: number; at: number; onScreen: boolean };
+export type CacheInfo = { thumbnails: number; playback: number; database: number; model: number; diskFree: number | null };
+
+export const call = <T = void>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
+export const fileUrl = (path: string) => convertFileSrc(path);

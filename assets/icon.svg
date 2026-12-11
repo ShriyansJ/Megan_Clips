@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#c026d3"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">CM</text>
+  <rect width="64" height="64" rx="15" fill="#15121f"/>
+  <path d="M6 32C14 17 23 12 32 12s18 5 26 20c-8 15-17 20-26 20S14 47 6 32Z" fill="#7a58ea"/>
+  <circle cx="32" cy="32" r="15.500" fill="#17112c"/>
+  <path d="M32 15.500c4.200 5.900 5.500 11 5.500 16.500s-1.300 10.600-5.500 16.500c-4.200-5.900-5.500-11-5.500-16.500s1.300-10.600 5.500-16.500Z" fill="#d9ccff"/>
 </svg>

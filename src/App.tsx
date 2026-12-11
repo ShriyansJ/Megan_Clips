@@ -1,0 +1,64 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect } from "react";
+import { start, useStore, type Route } from "./lib/store";
+import { AiProcessing, ImportQueue } from "./pages/Processing";
+import { Clips, Favourites, Recent, Similar, Search, Timeline } from "./pages/Clips";
+import { Collections, CollectionPage } from "./pages/Collections";
+import { GameLibrary, GamePage } from "./pages/Games";
+import { Highlights } from "./pages/Highlights";
+import { Overview } from "./pages/Overview";
+import { SettingsPage } from "./pages/Settings";
+import { Storage } from "./pages/Storage";
+import { Welcome } from "./pages/Welcome";
+import { ContextMenu } from "./ui/Actions";
+import { Empty, Eye } from "./ui/bits";
+import { Shell, Toasts, WindowControls } from "./ui/Shell";
+import { Viewer } from "./ui/Viewer";
+
+function Page({ route }: { route: Route }) {
+  switch (route.page) {
+    case "overview": return <Overview />;
+    case "clips": return <Clips />;
+    case "games": return <GameLibrary />;
+    case "game": return <GamePage id={route.id ?? null} />;
+    case "favourites": return <Favourites />;
+    case "recent": return <Recent />;
+    case "timeline": return <Timeline />;
+    case "highlights": return <Highlights />;
+    case "search": return <Search />;
+    case "similar": return <Similar id={route.id} />;
+    case "collections": return <Collections />;
+    case "collection": return <CollectionPage id={route.id!} />;
+    case "import": return <ImportQueue />;
+    case "ai": return <AiProcessing />;
+    case "storage": return <Storage />;
+    case "settings": return <SettingsPage />;
+  }
+}
+
+export function App() {
+  const ready = useStore((s) => s.ready), fatal = useStore((s) => s.fatal), route = useStore((s) => s.route);
+  const viewing = useStore((s) => s.viewer != null), welcome = useStore((s) => s.info?.folders.length === 0 && s.clips.length === 0);
+  useEffect(() => {
+    void start();
+    // Shown once the first paint is ready, so the window never flashes white.
+    requestAnimationFrame(() => void getCurrentWindow().show());
+    const menu = (e: Event) => { if (!(e.target as HTMLElement).closest("input,textarea,.selectable")) e.preventDefault(); };
+    addEventListener("contextmenu", menu);
+    return () => removeEventListener("contextmenu", menu);
+  }, []);
+
+  if (!ready) {
+    return (
+      <div data-tauri-drag-region className="flex h-full flex-col">
+        <div data-tauri-drag-region className="flex justify-end"><WindowControls /></div>
+        <div className="min-h-0 flex-1">{fatal ? <Empty title="MEGAN could not open your library" action={<button className="btn" onClick={() => location.reload()}>Try again</button>}>{fatal}</Empty> : <div className="grid h-full place-items-center"><Eye size={60} busy /></div>}</div>
+      </div>
+    );
+  }
+  return <>
+    {welcome && route.page !== "settings" ? <Welcome /> : <Shell overlay={viewing && <Viewer />}><Page key={`${route.page}:${route.id}`} route={route} /></Shell>}
+    <ContextMenu />
+    <Toasts />
+  </>;
+}
