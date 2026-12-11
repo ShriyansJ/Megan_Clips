@@ -21,8 +21,9 @@ finds FFmpeg on your PATH, or you can point to it in Settings. Recognition uses 
 **Clipping.** Everything for it is in the **Clipping** section of the sidebar. Turn it on from **Recorder**. It picks up
 the game you're playing by itself, or follows one app or a whole screen. **Alt+F8**, **Alt+F9**, **Alt+F11** and
 **Alt+F12** save the last 15 seconds, 30 seconds, 1 minute and 2 minutes to `Videos\MEGAN Clips` and add them to the
-library. Change the keys and lengths under **Hotkeys**; all four come from one recording, so only the longest is kept in
-memory. **Saved Clips** lists what you've recorded, and **Clip Settings** has quality, sound and where clips go. Close the
+library. Change the keys under **Hotkeys** and type in any length from 5 seconds to 10 minutes; all four come from one
+recording, so only the longest is kept in memory. Each clip is then compressed to HEVC on the graphics card (about 45 MB a
+minute at 1080p60 instead of 150 MB), and only the finished file lands in your clips folder. **Saved Clips** lists what you've recorded, and **Clip Settings** has quality, sound and where clips go. Close the
 window and it carries on from the icon by the clock. It needs a graphics card with a video encoder, which nearly all have.
 
 **Make it yours.** Settings → Appearance changes the app's name and picture, in the app and on the taskbar. Shortcuts and

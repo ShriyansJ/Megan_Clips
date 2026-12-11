@@ -21,7 +21,7 @@ export type Settings = {
 };
 export type ClipSettings = {
   on: boolean; mode: "game" | "app" | "screen"; app: string | null; appTitle: string | null; screen: string | null; binds: Bind[];
-  fps: number; height: number; quality: number; sound: "everything" | "app" | "none"; mic: boolean; chime: boolean; keepRunning: boolean;
+  fps: number; height: number; quality: number; /** Mbps for 1080p60 after saving; 0 keeps clips as recorded. */ compress: number; sound: "everything" | "app" | "none"; mic: boolean; chime: boolean; keepRunning: boolean;
   folder: string | null; always: string[]; never: string[];
 };
 /** A hotkey and how far back its clip goes. `keys` is empty when it isn't set. */
@@ -32,7 +32,7 @@ export type ClipStatus = {
 };
 export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; bytes: number };
 export type ClipChoices = { apps: { title: string; exe: string; game: boolean }[]; screens: { id: string; width: number; height: number; primary: boolean }[] };
-export type SavedClip = { path: string | null; name: string; seconds: number; error: string | null };
+export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; error: string | null };
 export type ModelState =
   | { state: "missing" } | { state: "downloading"; done: number; total: number }
   | { state: "ready"; device: string | null } | { state: "failed"; message: string };

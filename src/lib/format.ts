@@ -2,7 +2,10 @@ import type { Clip } from "./api";
 
 export const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 /** "30 seconds", "2 minutes": how long a clip reaches back. */
-export const clipLength = (s: number) => (s < 120 ? plural(s, "second") : plural(s / 60, "minute"));
+export const clipLength = (s: number) => {
+  const m = Math.floor(s / 60), r = s % 60;
+  return r === 0 && m > 0 ? plural(m, "minute") : m < 2 ? plural(s, "second") : `${m} min ${r} s`;
+};
 
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`;

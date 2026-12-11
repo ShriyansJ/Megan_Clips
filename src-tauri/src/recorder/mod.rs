@@ -2,6 +2,7 @@
 mod apps;
 mod audio;
 mod buffer;
+mod compress;
 mod encoder;
 mod save;
 mod video;
@@ -52,6 +53,9 @@ impl Bind {
 }
 
 pub const BINDS: usize = 4;
+/// Any length in between can be typed in.
+pub const MIN_SECONDS: u32 = 5;
+pub const MAX_SECONDS: u32 = 600;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -75,6 +79,8 @@ pub struct ClipSettings {
     pub height: u32,
     /// Megabits a second for 1080p at 60 frames.
     pub quality: u32,
+    /// Saved clips are made smaller with HEVC at this many megabits a second for 1080p at 60 frames; 0 keeps them as recorded.
+    pub compress: u32,
     pub sound: Sound,
     pub mic: bool,
     pub chime: bool,
@@ -99,6 +105,7 @@ impl Default for ClipSettings {
             fps: 60,
             height: 0,
             quality: 20,
+            compress: 6,
             sound: Sound::Everything,
             mic: false,
             chime: true,
@@ -132,7 +139,7 @@ impl ClipSettings {
         }
         let mut seen = std::collections::HashSet::new();
         for b in &mut self.binds {
-            b.seconds = b.seconds.clamp(5, 300);
+            b.seconds = b.seconds.clamp(MIN_SECONDS, MAX_SECONDS);
             // A shortcut Windows can't take, or one already given to another length, is left unset.
             match b.keys.parse::<Shortcut>() {
                 Ok(k) if seen.insert(k.id()) => {}
@@ -142,6 +149,7 @@ impl ClipSettings {
         self.fps = if [30, 60, 120].contains(&self.fps) { self.fps } else { 60 };
         self.height = if self.height == 0 { 0 } else { self.height.clamp(480, 4320) };
         self.quality = self.quality.clamp(4, 80);
+        self.compress = if self.compress == 0 { 0 } else { self.compress.clamp(2, 30) };
         self
     }
 }
@@ -477,12 +485,13 @@ pub fn keys_label(keys: &str) -> String {
     keys.split('+').map(key).collect::<Vec<_>>().join(" + ")
 }
 
-/// "30 seconds", "2 minutes": the same words the window uses.
+/// "30 seconds", "2 minutes", "2 min 15 s": the same words the window uses.
 pub fn length(seconds: u32) -> String {
-    match seconds {
-        s if s < 120 => format!("{s} seconds"),
-        s if s % 60 == 0 => format!("{} minutes", s / 60),
-        s => format!("{:.1} minutes", f64::from(s) / 60.0),
+    match (seconds / 60, seconds % 60) {
+        (1, 0) => "1 minute".into(),
+        (m, 0) if m > 0 => format!("{m} minutes"),
+        (m, s) if m < 2 => format!("{} seconds", m * 60 + s),
+        (m, s) => format!("{m} min {s} s"),
     }
 }
 

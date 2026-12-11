@@ -17,11 +17,12 @@ fn folders_are_compared_without_case() {
 
 #[test]
 fn settings_are_kept_sensible() {
-    let binds = vec![Bind::new("Alt+F9", 9999), Bind::new("banana", 1), Bind::new("Alt+F9", 60)];
-    let s = ClipSettings { binds, fps: 77, quality: 0, ..Default::default() }.sanitise();
-    assert_eq!((s.fps, s.quality, s.longest()), (60, 4, 300));
+    let binds = vec![Bind::new("Alt+F9", 9999), Bind::new("banana", 1), Bind::new("Alt+F9", 137)];
+    let s = ClipSettings { binds, fps: 77, quality: 0, compress: 99, ..Default::default() }.sanitise();
+    assert_eq!((s.fps, s.quality, s.compress, s.longest()), (60, 4, 30, 600));
     let got: Vec<(&str, u32)> = s.binds.iter().map(|b| (b.keys.as_str(), b.seconds)).collect();
-    assert_eq!(got, [("Alt+F9", 300), ("", 5), ("", 60), ("Alt+F12", 120)]); // the missing fourth is filled in
+    assert_eq!(got, [("Alt+F9", 600), ("", 5), ("", 137), ("Alt+F12", 120)]); // any length; the missing fourth is filled in
+    assert_eq!(ClipSettings { compress: 0, ..Default::default() }.sanitise().compress, 0); // off stays off
 }
 
 #[test]
@@ -36,8 +37,29 @@ fn the_old_single_hotkey_carries_over() {
 
 #[test]
 fn lengths_read_naturally() {
-    assert_eq!((length(15), length(90), length(120), length(150)), ("15 seconds".into(), "90 seconds".into(), "2 minutes".into(), "2.5 minutes".into()));
+    let got: Vec<String> = [15, 60, 90, 120, 135, 600].into_iter().map(length).collect();
+    assert_eq!(got, ["15 seconds", "1 minute", "90 seconds", "2 minutes", "2 min 15 s", "10 minutes"]);
     assert_eq!((keys_label("Alt+F9"), keys_label("Ctrl+Shift+KeyK"), keys_label("Alt+Numpad1")), ("Alt + F9".into(), "Ctrl + Shift + K".into(), "Alt + Num 1".into()));
+}
+
+#[test]
+fn compressing_scales_with_the_picture() {
+    assert_eq!(compress::bitrate(6, 1920, 1080, 60.0), 6_000_000);
+    let big = compress::bitrate(6, 2560, 1440, 60.0);
+    assert!((9_000_000..9_800_000).contains(&big), "{big}");
+    assert!((500_000..700_000).contains(&compress::bitrate(6, 160, 90, 30.0))); // never starved
+}
+
+/// Makes a smaller copy of MEGAN_IN at MEGAN_OUT, as saving a clip does.
+#[test]
+#[ignore = "needs a clip to compress"]
+fn real_compress() {
+    let tools = crate::media::find_tools(None).unwrap();
+    let (src, dest) = (std::env::var("MEGAN_IN").unwrap(), std::env::var("MEGAN_OUT").unwrap());
+    let t = Instant::now();
+    compress::compress(&tools, Path::new(&src), Path::new(&dest), 6).unwrap();
+    let size = |p: &str| std::fs::metadata(p).unwrap().len() / 1024;
+    println!("{} KB -> {} KB in {:?}", size(&src), size(&dest), t.elapsed());
 }
 
 /// Records a real window: MEGAN_WINDOW is part of its title, MEGAN_OUT the mp4 to write.

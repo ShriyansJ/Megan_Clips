@@ -148,7 +148,7 @@ pub fn clipping_preview(core: Ctx) -> tauri::ipc::Response {
 #[tauri::command(async)]
 pub fn save_clip(core: Ctx, seconds: Option<u32>) {
     let seconds = seconds.unwrap_or_else(|| core.settings().clip.longest());
-    recorder::save_in_background(&core, seconds.clamp(1, 300));
+    recorder::save_in_background(&core, seconds.clamp(1, recorder::MAX_SECONDS));
 }
 
 #[tauri::command(async)]

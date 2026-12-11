@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { call, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus } from "../lib/api";
 import { bytes, clipLength as length } from "../lib/format";
 import { act, go, saveClipSettings as save, useStore } from "../lib/store";
@@ -9,7 +9,20 @@ import { Name } from "../ui/Brand";
 import { ClipPage } from "./Clips";
 import { Group, Line } from "./Settings";
 
-const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300];
+/** Any length in between can be typed in. The same limits as the recorder. */
+const MIN_SECONDS = 5, MAX_SECONDS = 600;
+/** "45s", "1m 30s", "2m": short enough to edit. */
+const short = (s: number) => { const m = Math.floor(s / 60), r = s % 60; return m ? (r ? `${m}m ${r}s` : `${m}m`) : `${r}s`; };
+/** Reads "90", "90s", "1:30", "1m 30s", "1.5 min" or "2 minutes" as seconds. */
+export function parseLength(text: string): number | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, " "), sec = "(?:s|secs?|seconds?)", min = "(?:m|mins?|minutes?)";
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/^(\d+):([0-5]?\d)$/))) return +m[1] * 60 + +m[2];
+  if ((m = t.match(new RegExp(`^(\\d+(?:\\.\\d+)?) ?${sec}?$`)))) return Math.round(+m[1]);
+  if ((m = t.match(new RegExp(`^(\\d+(?:\\.\\d+)?) ?${min}$`)))) return Math.round(+m[1] * 60);
+  if ((m = t.match(new RegExp(`^(\\d+) ?${min},? ?(\\d+) ?${sec}?$`)))) return +m[1] * 60 + +m[2];
+  return null;
+}
 const exeName = (path: string) => path.split("\\").at(-1)!.replace(/\.exe$/i, "");
 /** The four hotkeys MEGAN starts with. Alt+F10 is skipped because NVIDIA's overlay uses it. */
 const DEFAULT_BINDS: Bind[] = [{ keys: "Alt+F8", seconds: 15 }, { keys: "Alt+F9", seconds: 30 }, { keys: "Alt+F11", seconds: 60 }, { keys: "Alt+F12", seconds: 120 }];
@@ -20,7 +33,7 @@ export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.sec
 const lengths = (c: ClipSettings) => [...new Map([...c.binds].sort((a, b) => a.seconds - b.seconds).map((b) => [b.seconds, b])).values()];
 
 /** The same sum the recorder uses, so the estimate is the real ceiling. */
-const perSecond = (c: ClipSettings, w: number, h: number) => (c.quality * 1e6 * ((w * h * c.fps) / (1920 * 1080 * 60)) ** 0.75) / 8;
+const perSecond = (c: ClipSettings, w: number, h: number, mbps = c.quality) => (mbps * 1e6 * ((w * h * c.fps) / (1920 * 1080 * 60)) ** 0.75) / 8;
 const size = (c: ClipSettings, s: ClipStatus | null) => (s?.width ? [s.width, s.height] : c.height ? [Math.round((c.height * 16) / 9), c.height] : [1920, 1080]);
 const memory = (c: ClipSettings, s: ClipStatus | null) => { const [w, h] = size(c, s); return perSecond(c, w, h) * longest(c); };
 
@@ -232,6 +245,26 @@ function KeyButton({ value, others, onPick, onHint }: { value: string; others: s
   );
 }
 
+/** Type any length; it's checked and tidied when you press Enter or click away. */
+function LengthInput({ value, label, onChange, onHint }: { value: number; label: string; onChange: (s: number) => void; onHint: (hint: string | null) => void }) {
+  const [text, setText] = useState(short(value)), cancelled = useRef(false);
+  useEffect(() => setText(short(value)), [value]);
+  const commit = () => {
+    if (cancelled.current) { cancelled.current = false; setText(short(value)); return; }
+    const s = parseLength(text);
+    if (s === null) { onHint(`"${text.trim()}" isn't a length. Try 45, 1:30 or 2m.`); setText(short(value)); return; }
+    const kept = Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, s));
+    onHint(kept !== s ? `Clips can be ${length(MIN_SECONDS)} to ${length(MAX_SECONDS)} long, so this is ${length(kept)}.` : null);
+    setText(short(kept));
+    if (kept !== value) onChange(kept);
+  };
+  return (
+    <input aria-label={label} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onBlur={commit} onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { cancelled.current = true; e.currentTarget.blur(); } }}
+      className="field num w-28 text-center" />
+  );
+}
+
 function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: string | null }) {
   const [hint, setHint] = useState<string | null>(null);
   const bind = clip.binds[i];
@@ -243,7 +276,7 @@ function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: 
         <span className="num grid size-7 shrink-0 place-items-center rounded-md bg-white/5 text-muted">{i + 1}</span>
         <KeyButton value={bind.keys} others={others} onPick={(keys) => change({ keys })} onHint={setHint} />
         <span className="text-muted">saves the last</span>
-        <Select label={`Length for hotkey ${i + 1}`} value={bind.seconds} options={[...new Set([...LENGTHS, bind.seconds])].sort((a, b) => a - b).map((value) => ({ value, label: length(value) }))} onChange={(seconds) => change({ seconds })} className="w-36" />
+        <LengthInput label={`Length for hotkey ${i + 1}`} value={bind.seconds} onChange={(seconds) => change({ seconds })} onHint={setHint} />
         {bind.keys && <button className="btn btn-ghost btn-icon ml-auto" aria-label={`Remove the keys for hotkey ${i + 1}`} title="Remove these keys" onClick={() => change({ keys: "" })}><X size={15} /></button>}
       </div>
       {(hint || trouble || !bind.keys) && <p className={`mt-1.5 pl-10 ${trouble && !hint ? "text-warn" : "text-muted"}`}>{hint ?? trouble ?? "No keys, so this length can only be saved from the Recorder page or the icon by the clock."}</p>}
@@ -261,7 +294,7 @@ export function ClipKeys() {
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Your hotkeys">
           <ul className="divide-y divide-line">{clip.binds.map((_, i) => <KeyRow key={i} clip={clip} i={i} trouble={status?.hotkeyTrouble?.[i] ?? null} />)}</ul>
-          <p className="mt-4 text-muted">They work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
+          <p className="mt-4 text-muted">Type any length from {length(MIN_SECONDS)} to {length(MAX_SECONDS)}, like 45, 1:30 or 2m. The hotkeys work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
         </Group>
         <Group title="Memory">
           <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. That uses up to {bytes(memory(clip, status))} of memory while you play. A shorter longest length uses less.</p>
@@ -300,7 +333,12 @@ export function ClipSettingsPage() {
       <PageHead title="Clip Settings" />
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Video">
-          <Line label="Quality" hint={`About ${bytes(perSecond(clip, w, h) * 60)} for a minute of video, and up to ${bytes(memory(clip, status))} of memory for your longest hotkey.`}><Select label="Quality" value={clip.quality} options={[{ value: 10, label: "Smaller files" }, { value: 20, label: "Standard" }, { value: 40, label: "High" }]} onChange={(quality) => void save({ quality })} className="w-36" /></Line>
+          <Line label="Compress saved clips" hint={clip.compress
+            ? `Each clip is made smaller on your graphics card straight after it's saved: about ${bytes(perSecond(clip, w, h, clip.compress) * 60)} a minute instead of ${bytes(perSecond(clip, w, h) * 60)}. It takes a few seconds, then the clip appears.`
+            : `Clips are kept exactly as recorded, about ${bytes(perSecond(clip, w, h) * 60)} a minute.`}>
+            <Select label="Compress saved clips" value={clip.compress} options={[{ value: 0, label: "Off" }, { value: 10, label: "A little" }, { value: 6, label: "Standard" }, { value: 4, label: "A lot" }]} onChange={(compress) => void save({ compress })} className="w-36" />
+          </Line>
+          <Line label="Recording quality" hint={`How much detail is captured before compressing. Uses up to ${bytes(memory(clip, status))} of memory for your longest hotkey.`}><Select label="Recording quality" value={clip.quality} options={[{ value: 10, label: "Lower" }, { value: 20, label: "Standard" }, { value: 40, label: "High" }]} onChange={(quality) => void save({ quality })} className="w-36" /></Line>
           <Line label="Size" hint="Games smaller than this keep their own size."><Select label="Size" value={clip.height} options={[{ value: 0, label: "Same as the game" }, { value: 1440, label: "1440p" }, { value: 1080, label: "1080p" }, { value: 720, label: "720p" }]} onChange={(height) => void save({ height })} className="w-44" /></Line>
           <Line label="Frame rate"><Select label="Frame rate" value={clip.fps} options={[30, 60, 120].map((value) => ({ value, label: `${value} fps` }))} onChange={(fps) => void save({ fps })} className="w-24" /></Line>
           <Line label="Save to" hint={<span className="selectable break-all">{info?.folder}</span>}><button className="btn" onClick={() => void pickFolder()}>Choose folder…</button></Line>

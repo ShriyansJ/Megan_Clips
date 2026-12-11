@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { call, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
-import { bestLabel, clipLength } from "./format";
+import { bestLabel, bytes, clipLength } from "./format";
 
 export type Page =
   | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "search" | "similar"
@@ -109,7 +109,7 @@ let toastId = 0;
 /** Tells you about a clip you just saved. Clicking it opens the clip, once the library has it. */
 function saved(s: SavedClip) {
   if (!s.path) return toast(s.error ?? "The clip could not be saved", "bad");
-  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`}`, "ok", () => {
+  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`} (${bytes(s.bytes)})`, "ok", () => {
     const clip = get().clips.find((c) => c.path.toLowerCase() === s.path!.toLowerCase());
     go({ page: "clip-saved" });
     if (clip) openViewer(clip.id, [clip.id]);

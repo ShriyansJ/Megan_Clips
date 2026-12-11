@@ -1,5 +1,6 @@
 //! Turning what is held in memory into a file in your library.
-use super::video;
+use super::{compress, video};
+use crate::media::Tools;
 use crate::db;
 use crate::state::{lock, Core};
 use anyhow::{Context, Result};
@@ -15,6 +16,8 @@ struct Saved {
     path: Option<PathBuf>,
     name: String,
     seconds: f64,
+    /// Size on disk, after compressing.
+    bytes: u64,
     error: Option<String>,
 }
 
@@ -32,7 +35,7 @@ pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
         let saved = save(&core, seconds).unwrap_or_else(|e| {
             tracing::warn!("clip not saved: {e:#}");
             chime(&core, false);
-            Saved { path: None, name: String::new(), seconds: 0.0, error: Some(format!("{e:#}")) }
+            Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, error: Some(format!("{e:#}")) }
         });
         let _ = core.app.emit("clip-saved", &saved);
     });
@@ -57,10 +60,37 @@ fn save(core: &Arc<Core>, seconds: u32) -> Result<Saved> {
     let name_for = |i: u32| folder.join(if i == 1 { format!("{stem}.mp4") } else { format!("{stem} ({i}).mp4") });
     let dest = (1..).map(name_for).find(|p| !p.exists()).unwrap(); // never over an existing file
     let age = chrono::Duration::microseconds((video::now() - clip.began) / 10);
-    clip.save(&tools, &core.cache.join("tmp").join(format!("clip-{turn}")), &dest, &name, window, chrono::Utc::now() - age)?;
-    tracing::info!("saved {:.1} s to {}", clip.seconds(), dest.display());
+    let (scratch, seconds, began) = (core.cache.join("tmp").join(format!("clip-{turn}")), clip.seconds(), chrono::Utc::now() - age);
+    let mbps = core.settings().clip.compress;
+    if mbps == 0 {
+        clip.save(&tools, &scratch, &dest, &name, window, began)?;
+    } else {
+        // The full-size clip stays in MEGAN's own scratch folder; only the finished one goes in your clips folder.
+        let full = scratch.join("full.mp4");
+        clip.save(&tools, &scratch, &full, &name, window, began)?;
+        drop(clip); // frees its share of the memory while the smaller copy is made
+        let result = smaller(&tools, &full, &dest, mbps);
+        let _ = std::fs::remove_file(&full);
+        result?;
+    }
+    let bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+    tracing::info!("saved {seconds:.1} s, {} KB, to {}", bytes / 1024, dest.display());
     crate::library::scan_in_background(core);
-    Ok(Saved { path: Some(dest), name, seconds: clip.seconds(), error: None })
+    Ok(Saved { path: Some(dest), name, seconds, bytes, error: None })
+}
+
+/// Puts a compressed copy of `full` at `dest`, or `full` itself if compressing fails or doesn't help.
+fn smaller(tools: &Tools, full: &Path, dest: &Path, mbps: u32) -> Result<()> {
+    let part = dest.with_extension("part.mp4");
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
+    match compress::compress(tools, full, &part, mbps) {
+        Ok(()) if size(&part) < size(full) / 20 * 19 => return std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder"),
+        Ok(()) => tracing::info!("compressing didn't make the clip smaller, so it's kept as recorded"),
+        Err(e) => tracing::warn!("clip kept full size: {e:#}"),
+    }
+    let _ = std::fs::remove_file(&part); // only ever our own unfinished file
+    std::fs::copy(full, &part).context("there was no room to save the clip")?;
+    std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder")
 }
 
 /// Window titles can hold anything; file names cannot.
