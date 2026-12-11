@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="src/assets/logo.png" width="96" height="96" alt="">
 
 # MEGAN
 
@@ -17,6 +17,9 @@ time MEGAN uses the network.
 Needs Windows 10 or 11 (64-bit) and [FFmpeg](https://ffmpeg.org/download.html) (`winget install Gyan.FFmpeg`). MEGAN
 finds FFmpeg on your PATH, or you can point to it in Settings. Recognition uses the GPU through DirectML, or the CPU.
 
+**Make it yours.** Settings → Appearance changes the app's name and picture, in the app and on the taskbar. Shortcuts and
+the installer keep the ones they were built with.
+
 ## Build it
 
 Needs Node 20+, Rust (MSVC toolchain) and the Visual Studio C++ build tools.
@@ -28,8 +31,8 @@ npm run package      # release build and installer
 cd src-tauri && cargo test
 ```
 
-To use your own icon without publishing it, put `logo.png`, an `icons` folder and a `tauri.json` that points at them in
-`local/`. Git ignores that folder, and `npm run package` picks it up.
+To change the installer and shortcut icon too, replace `assets/icon.png`, run `npx tauri icon assets/icon.png`, and rebuild.
+Their name is `productName` in `src-tauri/tauri.conf.json`.
 
 Set `MEGAN_DATA_DIR` to run against a throwaway library, and `MEGAN_LOG=debug` for detailed logs.
 

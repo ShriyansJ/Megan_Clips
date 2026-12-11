@@ -12,6 +12,7 @@ import { Storage } from "./pages/Storage";
 import { Welcome } from "./pages/Welcome";
 import { ContextMenu } from "./ui/Actions";
 import { Empty, Eye } from "./ui/bits";
+import { DEFAULT_NAME } from "./ui/Brand";
 import { Shell, Toasts, WindowControls } from "./ui/Shell";
 import { Viewer } from "./ui/Viewer";
 
@@ -52,7 +53,7 @@ export function App() {
     return (
       <div data-tauri-drag-region className="flex h-full flex-col">
         <div data-tauri-drag-region className="flex justify-end"><WindowControls /></div>
-        <div className="min-h-0 flex-1">{fatal ? <Empty title="MEGAN could not open your library" action={<button className="btn" onClick={() => location.reload()}>Try again</button>}>{fatal}</Empty> : <div className="grid h-full place-items-center"><Eye size={60} busy /></div>}</div>
+        <div className="min-h-0 flex-1">{fatal ? <Empty title={`${DEFAULT_NAME} could not open your library`} action={<button className="btn" onClick={() => location.reload()}>Try again</button>}>{fatal}</Empty> : <div className="grid h-full place-items-center"><Eye size={60} busy /></div>}</div>
       </div>
     );
   }

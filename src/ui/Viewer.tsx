@@ -9,6 +9,7 @@ import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/fo
 import { act, closeViewer, go, setPrefs, useGameMap, useStore } from "../lib/store";
 import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
 import { Bar, Dot, gameColour, Popover, Select } from "./bits";
+import { Name } from "./Brand";
 import { Fav } from "./ClipCard";
 
 /** Start a little before the kill, so you see it happen. */
@@ -151,7 +152,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           {mode !== "ok" && (
             <div className="absolute inset-0 grid place-items-center bg-black p-8 text-center">
               {mode === "converting"
-                ? <div className="w-72"><p className="mb-1 font-medium">Preparing this clip for playback</p><p className="mb-4 text-muted">Its format can't be played directly, so MEGAN is making a temporary copy. The original is not touched.</p><Bar label="Converting" value={progress} /></div>
+                ? <div className="w-72"><p className="mb-1 font-medium">Preparing this clip for playback</p><p className="mb-4 text-muted">Its format can't be played directly, so <Name /> is making a temporary copy. The original is not touched.</p><Bar label="Converting" value={progress} /></div>
                 : <div className="max-w-sm"><p className="mb-1 font-medium">This clip can't be played here</p><p className="mb-4 text-muted">{problem}</p><button className="btn" onClick={() => void act("open_clip_externally", { id: clip.id })}><ExternalLink size={15} />Open in default player</button></div>}
             </div>
           )}

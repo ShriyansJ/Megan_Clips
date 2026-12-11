@@ -5,6 +5,7 @@ import type { Folder } from "../lib/api";
 import { ago } from "../lib/format";
 import { act, go, saveSettings, useStore } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
+import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
 import { pickFolder } from "./Welcome";
@@ -32,8 +33,11 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 export function SettingsPage() {
   const info = useStore((s) => s.info!), s = info.settings;
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
-  const db = [{ name: "MEGAN library", extensions: ["db"] }];
-  const hero = async () => { const image = await open({ title: "Choose an Overview image", filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }] }); if (image) await act("set_hero_image", { image }, "Overview image updated"); };
+  const app = useName(), [picture, setPicture] = useState<string | null>(null);
+  const db = [{ name: "Library backup", extensions: ["db"] }];
+  const images = [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }];
+  const logo = async () => setPicture(await open({ title: "Choose an app picture", filters: images }));
+  const hero = async () => { const image = await open({ title: "Choose an Overview image", filters: images }); if (image) await act("set_hero_image", { image }, "Overview image updated"); };
   const change = async (f: Folder) => {
     const path = await open({ directory: true, title: "Choose the new clips folder", defaultPath: f.path });
     if (!path || path === f.path) return;
@@ -73,6 +77,8 @@ export function SettingsPage() {
         <Group title="Games"><ManageGames /></Group>
 
         <Group title="Appearance">
+          <Line label="App name" hint="Call it whatever you like. Desktop and Start menu shortcuts keep their own name.">{app !== DEFAULT_NAME && <button className="btn btn-ghost" onClick={() => void saveSettings({ appName: DEFAULT_NAME })}>Use {DEFAULT_NAME}</button>}<NameField /></Line>
+          <Line label="App picture" hint="Shown in the sidebar and on the taskbar. Shortcuts keep the original.">{s.logoImage && <button className="btn btn-ghost" onClick={() => void act("set_logo_image", { image: null, crop: null })}>Use original</button>}<Logo size={34} /><button className="btn" onClick={() => void logo()}>Choose picture…</button></Line>
           <Line label="Overview image" hint={s.heroImage ? "Using your own picture behind the latest clip." : "Your latest clip plays here. You can use a picture instead."}>{s.heroImage && <button className="btn btn-ghost" onClick={() => void act("set_hero_image", { image: null })}>Use latest clip</button>}<button className="btn" onClick={() => void hero()}>Choose image…</button></Line>
           <Line label="Live previews" hint="Play clips when you point at them, and on the Overview."><Switch label="Live previews" on={s.hoverPreview} onChange={(hoverPreview) => void saveSettings({ hoverPreview })} /></Line>
           <Line label="Thumbnail quality" hint="Applies to new clips. Rebuild thumbnails in Storage Manager to update the rest."><Select label="Thumbnail quality" value={s.thumbWidth} options={[{ value: 480, label: "Compact" }, { value: 640, label: "Standard" }, { value: 960, label: "High" }, { value: 1280, label: "Highest" }]} onChange={(thumbWidth) => void saveSettings({ thumbWidth })} className="w-32" /></Line>
@@ -85,15 +91,16 @@ export function SettingsPage() {
         </Group>
 
         <Group title="Library data">
-          <Line label="Back up" hint="Saves games, tags, favourites, collections and corrections to one file. Videos aren't included."><button className="btn" onClick={async () => { const dest = await save({ title: "Back up MEGAN", defaultPath: `MEGAN backup ${new Date().toISOString().slice(0, 10)}.db`, filters: db }); if (dest) await act("backup_database", { dest }, "Backup saved"); }}>Back up…</button></Line>
-          <Line label="Restore" hint="Replaces the current library data with a backup."><button className="btn" onClick={async () => { const src = await open({ title: "Choose a MEGAN backup", filters: db }); if (src) setRestoring(src); }}>Restore…</button></Line>
-          <Line label="Thumbnail and playback cache" hint="See what MEGAN stores, and clear it."><button className="btn" onClick={() => go({ page: "storage" })}>Storage Manager</button></Line>
+          <Line label="Back up" hint="Saves games, tags, favourites, collections and corrections to one file. Videos aren't included."><button className="btn" onClick={async () => { const dest = await save({ title: "Back up your library", defaultPath: `${app.replace(/[\\/:*?"<>|]/g, "").replace(/^[. ]+|[. ]+$/g, "") || DEFAULT_NAME} backup ${new Date().toISOString().slice(0, 10)}.db`, filters: db }); if (dest) await act("backup_database", { dest }, "Backup saved"); }}>Back up…</button></Line>
+          <Line label="Restore" hint="Replaces the current library data with a backup."><button className="btn" onClick={async () => { const src = await open({ title: "Choose a backup", filters: db }); if (src) setRestoring(src); }}>Restore…</button></Line>
+          <Line label="Thumbnail and playback cache" hint="See what the app stores, and clear it."><button className="btn" onClick={() => go({ page: "storage" })}>Storage Manager</button></Line>
           <Line label="Data and logs" hint={<span className="selectable break-all">{info.dataDir}</span>}><button className="btn" onClick={() => void act("open_data_folder")}>Open folder</button></Line>
         </Group>
-        <p className="border-t border-line pt-6 text-faint">MEGAN {info.version}</p>
+        <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
       </div>
+      {picture && <PictureDialog path={picture} onClose={() => setPicture(null)} />}
       {removing && <Confirm title="Remove this folder?" action="Remove folder" body={<><span className="text-text">{removing.path}</span> leaves your library. The videos stay on your PC, and tags and corrections come back if you add it again.</>} onClose={() => setRemoving(null)} onYes={() => void act("remove_folder", { id: removing.id }, "Folder removed")} />}
-      {restoring && <Confirm title="Restore this backup?" action="Restore" body="Your current games, tags, favourites and collections are replaced. A copy of the current library is saved in MEGAN's data folder first." onClose={() => setRestoring(null)} onYes={() => void act("restore_database", { src: restoring }, "Library restored")} />}
+      {restoring && <Confirm title="Restore this backup?" action="Restore" body="Your current games, tags, favourites and collections are replaced. A copy of the current library is saved in the app's data folder first." onClose={() => setRestoring(null)} onYes={() => void act("restore_database", { src: restoring }, "Library restored")} />}
     </div>
   );
 }

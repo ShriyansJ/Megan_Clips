@@ -377,7 +377,7 @@ pub fn make_proxy(tools: &Tools, src: &Path, dest: &Path, duration: f64, progres
         tracing::warn!("{}: {} could not convert it ({status})", src.display(), encoder[0]);
     }
     let _ = std::fs::remove_file(&part);
-    bail!("MEGAN could not convert this clip for playback. The file may be damaged.")
+    bail!("This clip could not be converted for playback. The file may be damaged.")
 }
 
 #[cfg(test)]

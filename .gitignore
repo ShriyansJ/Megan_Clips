@@ -3,6 +3,3 @@ dist/
 src-tauri/target/
 src-tauri/gen/schemas/
 *.log
-
-# Your own icon and logo (see README)
-local/

@@ -2,7 +2,7 @@
 use crate::ai::{clip, model, model::ModelState};
 use crate::db::{self, now_ms, Clip, Folder, Settings};
 use crate::state::{lock, Core, ScanState};
-use crate::{games, library, media, queue};
+use crate::{games, identity, library, media, queue};
 use anyhow::{anyhow, Context};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -65,13 +65,17 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
 
 #[tauri::command(async)]
 pub fn save_settings(core: Ctx, settings: Settings) -> Reply {
-    let new = settings.sanitise();
     let old = core.settings();
+    // Pictures have their own commands, so a save that was already on its way can't undo one.
+    let new = Settings { logo_image: old.logo_image.clone(), hero_image: old.hero_image.clone(), ..settings.sanitise() };
     if new == old {
         return Ok(());
     }
     new.save(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = new.clone();
+    if new.app_name != old.app_name {
+        identity::apply_name(&core);
+    }
     if new.ffmpeg_dir != old.ffmpeg_dir {
         *core.tools.write().unwrap_or_else(|e| e.into_inner()) = media::find_tools(new.ffmpeg_dir.as_deref());
     }
@@ -513,7 +517,7 @@ pub fn delete_game(core: Ctx, id: i64) -> Reply {
 
 /// Copies an image into MEGAN's artwork folder so the original can move or be deleted freely.
 fn import_artwork(core: &Core, src: &str, name: &str) -> anyhow::Result<PathBuf> {
-    let img = image::open(src).context("that image could not be read (use JPG, PNG or WebP)")?;
+    let img = identity::read_image(src)?;
     let dest = core.data.join("artwork").join(format!("{name}-{}.jpg", now_ms()));
     let img = if img.width() > 2560 { img.resize(2560, 2560, image::imageops::FilterType::Triangle) } else { img };
     img.to_rgb8().save_with_format(&dest, image::ImageFormat::Jpeg)?;
@@ -544,13 +548,33 @@ pub fn set_game_cover(core: Ctx, id: i64, image: Option<String>, clip_id: Option
 #[tauri::command(async)]
 pub fn set_hero_image(core: Ctx, image: Option<String>) -> Reply {
     let dest = image.map(|s| import_artwork(&core, &s, "hero")).transpose()?;
+    swap_picture(&core, dest, |s| &mut s.hero_image)
+}
+
+/// Sets the app's own picture from part of an image; no image goes back to the built-in one.
+#[tauri::command(async)]
+pub fn set_logo_image(core: Ctx, image: Option<String>, crop: Option<identity::Crop>) -> Reply {
+    let dest = match image {
+        Some(src) => {
+            let dest = core.data.join("artwork").join(format!("logo-{}.png", now_ms()));
+            identity::square(identity::read_image(&src)?, crop.unwrap_or_default()).save(&dest).context("the picture could not be saved")?;
+            Some(dest)
+        }
+        None => None,
+    };
+    swap_picture(&core, dest, |s| &mut s.logo_image)?;
+    identity::apply_picture(&core);
+    Ok(())
+}
+
+/// Points a setting at a new picture and deletes the copy it used before.
+fn swap_picture(core: &Core, dest: Option<PathBuf>, field: fn(&mut Settings) -> &mut Option<String>) -> Reply {
     let mut s = core.settings();
-    let old = s.hero_image.take();
-    s.hero_image = dest.map(|d| d.to_string_lossy().into_owned());
+    let old = std::mem::replace(field(&mut s), dest.map(|d| d.to_string_lossy().into_owned()));
     s.save(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = s;
     if let Some(old) = old {
-        let _ = std::fs::remove_file(old);
+        let _ = std::fs::remove_file(old); // always a copy inside MEGAN's artwork folder
     }
     core.app_changed();
     Ok(())
@@ -875,7 +899,7 @@ fn clear_dir(dir: &Path) -> anyhow::Result<()> {
 #[tauri::command(async)]
 pub fn backup_database(core: Ctx, dest: PathBuf) -> Reply {
     if dest.parent() == Some(core.data.as_path()) {
-        bail_reply("choose somewhere outside MEGAN's own data folder")?;
+        bail_reply("choose somewhere outside the app's own data folder")?;
     }
     core.db.backup_to(&dest)?;
     Ok(())
@@ -895,6 +919,8 @@ pub fn restore_database(core: Ctx, src: PathBuf) -> Reply {
     library::repair_cache(&core)?;
     queue::enqueue_highlights(&core)?;
     core.allow_assets()?;
+    identity::apply_name(&core);
+    identity::apply_picture(&core);
     library::refresh_watcher(&core)?;
     drop(_scan);
     library::scan_in_background(&core);

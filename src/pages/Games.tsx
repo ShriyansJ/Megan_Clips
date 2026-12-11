@@ -5,6 +5,7 @@ import { fileUrl, type Clip, type Game } from "../lib/api";
 import { ago, bytes, plural } from "../lib/format";
 import { act, go, useGameStats, useStore, type GameStats } from "../lib/store";
 import { Confirm, Dialog, Dot, Empty, gameColour, MenuItem, PageHead, Popover, Slit, Switch } from "../ui/bits";
+import { Name, useName } from "../ui/Brand";
 import { thumbUrl } from "../ui/ClipCard";
 import { useClipScene } from "../ui/Scene";
 import { ClipPage } from "./Clips";
@@ -79,7 +80,7 @@ export function GameLibrary() {
       {waiting.length > 0 && (
         <section className="px-7 pb-8">
           <h2 className="h-sec">Ready to recognise</h2>
-          <p className="mt-0.5 mb-3 text-muted">MEGAN knows these games and will sort clips from them as they arrive.</p>
+          <p className="mt-0.5 mb-3 text-muted"><Name /> knows these games and will sort clips from them as they arrive.</p>
           <div className="flex flex-wrap gap-2">{waiting.map((s) => <button key={s.game!.id} className="btn" onClick={() => go({ page: "game", id: s.game!.id })}><Dot colour={s.game!.colour} />{s.game!.name}</button>)}</div>
         </section>
       )}
@@ -99,6 +100,7 @@ export function GameLibrary() {
 
 const COLOURS = ["#ff5c6c", "#f0a848", "#e6d15c", "#6fbf5a", "#4fc7b5", "#5aa9ff", "#a583ff", "#f07fc0"];
 export function GameDialog({ initial, game, onClose }: { initial?: { name: string; clips: number[] }; game?: Game; onClose: () => void }) {
+  const app = useName();
   const [name, setName] = useState(game?.name ?? initial?.name ?? ""), [colour, setColour] = useState(game?.colour ?? COLOURS[Math.floor(Math.random() * COLOURS.length)]);
   const n = initial?.clips.length ?? 0;
   const save = async () => {
@@ -116,7 +118,7 @@ export function GameDialog({ initial, game, onClose }: { initial?: { name: strin
       <label className="block text-muted">Name<input autoFocus maxLength={60} className="field mt-1.5 w-full" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && void save()} /></label>
       <p className="mt-4 mb-2 text-muted">Colour</p>
       <div className="flex gap-2.5">{COLOURS.concat(COLOURS.includes(colour) ? [] : colour).map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={c === colour} onClick={() => setColour(c)} className={`size-7 rounded-full ring-offset-2 ring-offset-[#211717] ${c === colour ? "ring-2 ring-white" : "hover:opacity-80"}`} style={{ background: c }} />)}</div>
-      {!game && <p className="mt-4 text-muted">{n ? `${plural(n, "clip")} will move here, and MEGAN will use them to recognise more.` : "MEGAN looks for this game by name straight away. It gets much better once you sort a few clips into it yourself."}</p>}
+      {!game && <p className="mt-4 text-muted">{n ? `${plural(n, "clip")} will move here, and ${app} will use them to recognise more.` : `${app} looks for this game by name straight away. It gets much better once you sort a few clips into it yourself.`}</p>}
     </Dialog>
   );
 }
@@ -141,7 +143,7 @@ export function GamePage({ id }: { id: number | null }) {
         {review.length > 0 && <button className="btn" onClick={() => go({ page: "ai" })}>Review {review.length.toLocaleString()} flagged</button>}
         {game && <button className="btn btn-icon" aria-label="Game options" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.right, y: r.bottom + 6, right: true }); }}><MoreHorizontal size={16} /></button>}
       </>}
-      above={!game && stats.clips.length > 0 && <p className="-mt-2 px-7 pb-4 text-muted">The AI wasn't confident about these. Right-click one, or select several, to set the game. MEGAN learns from each one.</p>} />
+      above={!game && stats.clips.length > 0 && <p className="-mt-2 px-7 pb-4 text-muted">The AI wasn't confident about these. Right-click one, or select several, to set the game. <Name /> learns from each one.</p>} />
     {menu && game && (
       <Popover at={menu} onClose={() => setMenu(null)} className="w-52">
         <MenuItem icon={<Pencil size={14} />} onClick={() => { setMenu(null); setDialog("edit"); }}>Edit name and colour</MenuItem>

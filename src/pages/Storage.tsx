@@ -4,6 +4,7 @@ import { call, type CacheInfo, type Clip } from "../lib/api";
 import { bytes, clock, date, plural } from "../lib/format";
 import { act, openViewer, useStore } from "../lib/store";
 import { Confirm, Empty, PageHead } from "../ui/bits";
+import { Name } from "../ui/Brand";
 import { ClipMedia, GameLabel, useTitle } from "../ui/ClipCard";
 import { StorageByGame } from "./Overview";
 
@@ -49,7 +50,7 @@ export function Storage() {
         {dupes.length > 0 && (
           <section>
             <h2 className="h-sec">Possible duplicates</h2>
-            <p className="mb-2 text-muted">{plural(dupes.length, "recording")} saved more than once, using {bytes(spare)} extra. MEGAN never deletes videos, so remove any you don't want in File Explorer.</p>
+            <p className="mb-2 text-muted">{plural(dupes.length, "recording")} saved more than once, using {bytes(spare)} extra. <Name /> never deletes videos, so remove any you don't want in File Explorer.</p>
             <ul className="divide-y divide-line">{dupes.slice(0, 20).flatMap((g) => g.map((c) => <FileRow key={c.id} clip={c} list={g.map((x) => x.id)} />))}</ul>
           </section>
         )}
@@ -60,7 +61,7 @@ export function Storage() {
         </section>
         {cache && (
           <section>
-            <h2 className="h-sec">MEGAN's own files</h2>
+            <h2 className="h-sec"><Name />'s own files</h2>
             <p className="mb-2 text-muted">Kept apart from your clips and safe to clear.</p>
             <ul className="num divide-y divide-line">
               <li className="flex h-12 items-center gap-4"><span className="flex-1">Thumbnails and filmstrips</span><span className="text-muted">{bytes(cache.thumbnails)}</span><button className="btn" onClick={() => setConfirm(true)}>Rebuild</button></li>

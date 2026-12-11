@@ -5,6 +5,7 @@ import { bytes, footage, plural } from "../lib/format";
 import { go, NO_FILTERS, saveSettings, setQuery, useStore, useVisible } from "../lib/store";
 import { FilterBar, isFiltered, SelectionBar } from "../ui/Actions";
 import { Empty, PageHead, Select } from "../ui/bits";
+import { Name } from "../ui/Brand";
 import { ClipCard, thumbUrl } from "../ui/ClipCard";
 import { ClipGrid, type Section } from "../ui/ClipGrid";
 import { isDesktop } from "./Games";
@@ -37,7 +38,7 @@ export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFa
 export function Clips() {
   const clips = useStore((s) => s.clips), scanning = useStore((s) => s.info!.scan.running);
   return <ClipPage title="All Clips" clips={clips} empty={scanning ? <Empty title="Looking through your folder">Clips appear here as they are found.</Empty>
-    : <Empty title="No clips found" action={<button className="btn" onClick={() => go({ page: "settings" })}>Manage folders</button>}>The folders you added don't contain any video files MEGAN can read.</Empty>} />;
+    : <Empty title="No clips found" action={<button className="btn" onClick={() => go({ page: "settings" })}>Manage folders</button>}>The folders you added don't contain any video files <Name /> can read.</Empty>} />;
 }
 
 export function Favourites() {
@@ -104,7 +105,7 @@ export function Timeline() {
 /** Explains what is missing when a feature needs the model, instead of showing empty results. */
 export function NeedsModel({ children, title }: { children?: ReactNode; title: string }) {
   const model = useStore((s) => s.info!.model), analysed = useStore((s) => s.queue?.classify.done ?? 0), auto = useStore((s) => s.info!.settings.autoCategorise);
-  if (model.state !== "ready") return <Empty title={title} action={<button className="btn btn-primary" onClick={() => go({ page: "ai" })}>Set up AI</button>}>This needs MEGAN's AI model, which runs entirely on your PC and isn't installed yet.</Empty>;
+  if (model.state !== "ready") return <Empty title={title} action={<button className="btn btn-primary" onClick={() => go({ page: "ai" })}>Set up AI</button>}>This needs <Name />'s AI model, which runs entirely on your PC and isn't installed yet.</Empty>;
   if (!analysed) return <Empty title="No clips analysed yet" action={auto ? undefined : <button className="btn btn-primary" onClick={() => void saveSettings({ autoCategorise: true })}>Turn on AI categorisation</button>}>{auto ? "Come back once the AI has worked through a few clips." : "Automatic categorisation is off, so the AI hasn't looked at anything."}</Empty>;
   return <>{children}</>;
 }
@@ -146,7 +147,7 @@ export function Search() {
     <div className={`relative h-full overflow-y-auto [scrollbar-gutter:stable] ${idle ? "flex flex-col" : ""}`}>
       {idle && <Wall />}
       <div className={idle ? "relative my-auto pb-[8vh] text-center [&>header]:justify-center" : ""}>
-      <PageHead title="AI Search" sub="Describe what was on screen. MEGAN looks at the pictures, not the filenames." />
+      <PageHead title="AI Search" sub="Describe what was on screen. The AI looks at the pictures, not the filenames." />
       <NeedsModel title="Search by what's in the clip">
         <form className={`flex gap-2 px-7 pb-4 ${idle ? "justify-center" : ""}`} onSubmit={(e: FormEvent) => { e.preventDefault(); void run(q); }}>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label="Describe a moment" placeholder="A sniper scope on a desert map" className="field !h-11 w-full max-w-xl !px-4 text-[15px]" />

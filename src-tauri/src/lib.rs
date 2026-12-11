@@ -4,6 +4,7 @@ mod commands;
 mod db;
 mod games;
 mod highlights;
+mod identity;
 mod library;
 mod media;
 mod queue;
@@ -44,6 +45,10 @@ pub fn run() {
                 tracing::info!("resuming {recovered} interrupted jobs, rebuilding {repaired} thumbnails");
             }
             core.allow_assets()?;
+            identity::apply_name(&core);
+            if core.settings().logo_image.is_some() {
+                identity::apply_picture(&core);
+            }
             queue::enqueue_highlights(&core)?;
             app.manage(core.clone());
             core.start_notifier();
@@ -83,6 +88,7 @@ pub fn run() {
             commands::delete_game,
             commands::set_game_cover,
             commands::set_hero_image,
+            commands::set_logo_image,
             commands::list_collections,
             commands::save_collection,
             commands::delete_collection,

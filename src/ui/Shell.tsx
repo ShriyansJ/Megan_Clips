@@ -5,7 +5,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
-import { Bar, Logo, Slit } from "./bits";
+import { Bar, Slit } from "./bits";
+import { Logo, useName } from "./Brand";
 import { Ambient, Backdrop, ViewerLight } from "./Scene";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
@@ -25,6 +26,7 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
 const PARENT: Partial<Record<Page, Page>> = { game: "games", collection: "collections" };
 
 function Sidebar() {
+  const name = useName();
   const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed);
   const queue = useStore((s) => s.queue), paused = useStore((s) => s.info?.settings.paused), model = useStore((s) => s.info?.model.state);
   const current = PARENT[page] ?? page;
@@ -40,8 +42,8 @@ function Sidebar() {
   return (
     <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col bg-side/70 transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
-        <Logo size={30} busy={todo > 0 && !paused} />
-        {!collapsed && <span className="pointer-events-none font-display text-[16px] font-semibold tracking-[0.02em]">MEGAN</span>}
+        <Logo size={38} className="pointer-events-none" />
+        {!collapsed && <span className={`pointer-events-none min-w-0 font-display font-semibold tracking-[0.02em] ${name.length > 10 ? "line-clamp-2 text-[13px] leading-[1.25] break-words" : "truncate text-[16px]"}`}>{name}</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3">
         {NAV.map((g) => (

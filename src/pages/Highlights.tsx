@@ -3,6 +3,7 @@ import type { Clip } from "../lib/api";
 import { plural } from "../lib/format";
 import { go, saveSettings, useStore } from "../lib/store";
 import { Bar, Empty } from "../ui/bits";
+import { Name } from "../ui/Brand";
 import { useClipScene } from "../ui/Scene";
 import { ClipPage } from "./Clips";
 
@@ -36,8 +37,8 @@ export function Highlights() {
   const top = useMemo(() => clips.reduce<Clip | null>((b, c) => (!b || c.best! > b.best! || (c.best === b.best && c.recordedAt > b.recordedAt) ? c : b), null), [clips]);
   useClipScene(top);
   const empty = !on
-    ? <Empty title="Highlights are off" action={<button className="btn btn-primary" onClick={() => void saveSettings({ findHighlights: true })}>Find highlights</button>}>MEGAN can read the kill feed in your Valorant clips and bring your best rounds here.</Empty>
+    ? <Empty title="Highlights are off" action={<button className="btn btn-primary" onClick={() => void saveSettings({ findHighlights: true })}>Find highlights</button>}><Name /> can read the kill feed in your Valorant clips and bring your best rounds here.</Empty>
     : busy ? <Empty title="Looking for your best rounds">They appear here as they're found.</Empty>
-    : <Empty title="No multi-kills found" action={<button className="btn" onClick={() => go({ page: "games" })}>Open Game Library</button>}>MEGAN reads the kill feed in clips sorted under Valorant. Rounds with three or more of your kills show up here.</Empty>;
+    : <Empty title="No multi-kills found" action={<button className="btn" onClick={() => go({ page: "games" })}>Open Game Library</button>}><Name /> reads the kill feed in clips sorted under Valorant. Rounds with three or more of your kills show up here.</Empty>;
   return <ClipPage tall={!!top} title="Highlights" clips={clips} hideGame group={byTier} empty={empty} above={busy && on ? <div className="px-7 pb-5"><HighlightProgress /></div> : undefined} />;
 }

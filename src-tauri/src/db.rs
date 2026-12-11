@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 pub const APPLICATION_ID: i32 = 0x4D47_414E; // "MGAN"
+pub const APP_NAME: &str = "MEGAN";
 const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql")];
 
 pub struct Db {
@@ -38,7 +39,7 @@ impl Db {
         let mut conn = self.lock();
         let version: usize = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
         if version > MIGRATIONS.len() {
-            bail!("this library was created by a newer version of MEGAN");
+            bail!("this library was created by a newer version of this app");
         }
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
             let tx = conn.transaction()?;
@@ -67,10 +68,10 @@ impl Db {
             .context("that file is not a readable database")?;
         let version: i64 = source.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if app_id != APPLICATION_ID {
-            bail!("that file is not a MEGAN library backup");
+            bail!("that file is not a library backup");
         }
         if version as usize > MIGRATIONS.len() {
-            bail!("that backup was made by a newer version of MEGAN");
+            bail!("that backup was made by a newer version of this app");
         }
         let check: String = source.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
         if check != "ok" {
@@ -112,6 +113,8 @@ pub struct Settings {
     pub workers: u8,
     pub paused: bool,
     pub ffmpeg_dir: Option<String>,
+    pub app_name: String,
+    pub logo_image: Option<String>,
     pub hero_image: Option<String>,
     pub hover_preview: bool,
     pub find_highlights: bool,
@@ -128,6 +131,8 @@ impl Default for Settings {
             workers: 3,
             paused: false,
             ffmpeg_dir: None,
+            app_name: APP_NAME.into(),
+            logo_image: None,
             hero_image: None,
             hover_preview: true,
             find_highlights: true,
@@ -148,6 +153,11 @@ impl Settings {
         self.review_threshold = self.review_threshold.clamp(20, self.auto_threshold);
         self.thumb_width = self.thumb_width.clamp(320, 1280);
         self.workers = self.workers.clamp(1, 8);
+        let name: String = self.app_name.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+        self.app_name = name.chars().take(24).collect::<String>().trim().to_owned();
+        if self.app_name.is_empty() {
+            self.app_name = APP_NAME.into();
+        }
         self
     }
 

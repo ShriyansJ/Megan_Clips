@@ -19,12 +19,6 @@ export const Slit = ({ colour = "currentColor", height = 22, className = "" }: {
   <svg viewBox="0 0 12 36" width={height / 4.6} height={height} preserveAspectRatio="none" aria-hidden className={`shrink-0 ${className}`}><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.400 6 0Z" fill={colour} /></svg>
 );
 
-/** Your own logo from `local/logo.png` if you added one, otherwise the eye. */
-const own = Object.values(import.meta.glob<string>("../../local/logo.png", { eager: true, query: "?url", import: "default" }))[0];
-export const Logo = ({ size, busy }: { size: number; busy: boolean }) =>
-  own ? <img src={own} alt="" width={size + 8} height={size + 8} className="pointer-events-none shrink-0 drop-shadow-[0_0_10px_rgb(214_31_76/.45)]" />
-    : <Eye size={size} busy={busy} className="pointer-events-none shrink-0" />;
-
 /** Twin cherries, for pages with nothing in them yet. */
 export function Cherries({ size = 64, className = "" }: { size?: number; className?: string }) {
   return (
