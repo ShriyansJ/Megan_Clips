@@ -1,3 +1,5 @@
+import type { Clip } from "./api";
+
 export const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function bytes(n: number) {
@@ -25,6 +27,21 @@ const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short",
 const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 export const date = (ms: number) => day.format(ms);
 export const dateTime = (ms: number) => full.format(ms);
+
+const STAMP = /\s*\d{4}-\d{2}-\d{2}[ _]\d{2}-\d{2}-\d{2}\s*/;
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * A readable title for a file. Names you typed are kept. Names your recorder made become the window they came from,
+ * or the date and time when that window is just the game already shown under the clip. The file keeps its own name.
+ */
+export function clipTitle(c: Clip, game?: string | null): { text: string; dated: boolean } {
+  const name = c.name.replace(/[\s_-]*\bcompressed$/i, ""), stamp = STAMP.exec(name);
+  if (!stamp && tidy(name)) return { text: tidy(name), dated: false };
+  // Windows swaps : / | for _ in filenames, and games put their version in the window title.
+  const from = stamp ? tidy(name.slice(0, stamp.index).replace(/[®™\uFFFD]/g, "").replace(/(\S)_ /g, "$1: ").replace(/ _ /g, ", ").replace(/[\s:,]+\(?v?\d+(\.\d+)+.*$/, "")) : "";
+  return from && from.toLowerCase() !== game?.toLowerCase() ? { text: from, dated: false } : { text: dateTime(c.recordedAt), dated: true };
+}
 
 export function ago(ms: number | null) {
   if (!ms) return "never";

@@ -1,12 +1,17 @@
 import { Check, CircleAlert, Heart, HelpCircle } from "lucide-react";
 import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
 import { fileUrl, type Clip } from "../lib/api";
-import { bestLabel, bytes, clock, date } from "../lib/format";
+import { bestLabel, bytes, clipTitle, clock, date } from "../lib/format";
 import { openViewer, select, setFavourite, useGameMap, useStore } from "../lib/store";
 import { Dot, gameColour } from "./bits";
 
 export const thumbUrl = (cache: string, key: string) => fileUrl(`${cache}\\thumbs\\${key}.jpg`);
 export const stripUrl = (cache: string, key: string) => fileUrl(`${cache}\\strips\\${key}.jpg`);
+
+export function useTitle(clip: Clip) {
+  const games = useGameMap();
+  return clipTitle(clip, clip.gameId != null ? games.get(clip.gameId)?.name : null);
+}
 
 export function GameLabel({ clip }: { clip: Clip }) {
   const games = useGameMap();
@@ -25,16 +30,16 @@ export function GameLabel({ clip }: { clip: Clip }) {
 }
 
 /** Previews of a good round start just before its first kill instead of with the run-up. */
-const previewFrom = (c: Clip) => ((c.best ?? 0) >= 3 && c.moments.length ? Math.max(0, c.moments[0] - 1.5) : 0);
+export const previewFrom = (c: Clip) => ((c.best ?? 0) >= 3 && c.moments.length ? Math.max(0, c.moments[0] - 1.5) : 0);
 
 /** Multi-kill badge, only for rounds worth pointing out. */
 export function Best({ clip, className = "" }: { clip: Clip; className?: string }) {
   const label = bestLabel(clip.best);
-  return label && <span title={`${clip.best! > 6 ? "Seven or more" : clip.best} kills in one round`} className={`chip-on-media num font-semibold ${clip.best! >= 5 ? "!bg-accent-2" : ""} ${className}`}>{label}</span>;
+  return label && <span title={`${clip.best! > 6 ? "Seven or more" : clip.best} kills in one round`} className={`chip-on-media num font-semibold ${clip.best! >= 5 ? "!bg-gold !text-[#2a1e05]" : "!text-gold"} ${className}`}>{label}</span>;
 }
 
 /** A muted, looping player that lets go of the file as soon as it is gone. */
-function Preview({ path, from, onFail }: { path: string; from: number; onFail: () => void }) {
+export function Preview({ path, from, onFail }: { path: string; from: number; onFail: () => void }) {
   const [playing, setPlaying] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -50,23 +55,22 @@ function Preview({ path, from, onFail }: { path: string; from: number; onFail: (
 }
 
 /** The thumbnail, with a live preview on hover. Falls back to the filmstrip if the format won't play. */
-export function ClipMedia({ clip, live = false }: { clip: Clip; live?: boolean }) {
+export function ClipMedia({ clip }: { clip: Clip }) {
   const cache = useStore((s) => s.info!.cacheDir), enabled = useStore((s) => s.info!.settings.hoverPreview);
   const [over, setOver] = useState(false), [noVideo, setNoVideo] = useState(false), [broken, setBroken] = useState(false);
   const timer = useRef(0);
   const key = clip.cacheKey;
   useEffect(() => setBroken(false), [key]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const show = over || (live && enabled && !!key);
   return (
-    <div className="absolute inset-0" onPointerEnter={() => { if (!live && enabled && key) timer.current = window.setTimeout(() => setOver(true), 220); }}
+    <div className="absolute inset-0" onPointerEnter={() => { if (enabled && key) timer.current = window.setTimeout(() => setOver(true), 220); }}
       onPointerLeave={() => { clearTimeout(timer.current); setOver(false); }}>
       {key && !broken
         ? <img src={thumbUrl(cache, key)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />
         : <div className="grid size-full place-items-center text-xs text-faint">
             {clip.indexState === "failed" ? <span className="flex items-center gap-1.5 text-bad"><CircleAlert size={14} />Could not be read</span> : clip.indexState === "running" ? "Reading clip…" : "Waiting for thumbnail"}
           </div>}
-      {show && !noVideo && <Preview path={clip.path} from={previewFrom(clip)} onFail={() => setNoVideo(true)} />}
+      {over && !noVideo && <Preview path={clip.path} from={previewFrom(clip)} onFail={() => setNoVideo(true)} />}
       {over && noVideo && key && <div className="strip-anim absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")` }} />}
     </div>
   );
@@ -113,23 +117,23 @@ const reveal = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100";
 
 /** `at` opens the clip at a moment; `note` explains why it is being shown. */
 export const ClipCard = memo(function ClipCard({ clip, list, note, at }: { clip: Clip; list: number[]; note?: string; at?: number }) {
-  const { selected, hasSelection, onClick, onContextMenu } = useClipEvents(clip, list);
+  const { selected, hasSelection, onClick, onContextMenu } = useClipEvents(clip, list), title = useTitle(clip);
   return (
     <article className="group min-w-0" onContextMenu={onContextMenu}>
-      <div role="button" tabIndex={0} aria-label={`Open ${clip.name}`}
+      <div role="button" tabIndex={0} aria-label={`Open ${title.text}`}
         onClick={(e) => (at != null && !hasSelection && !e.ctrlKey && !e.shiftKey ? openViewer(clip.id, list, at) : onClick(e))}
         onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") openViewer(clip.id, list, at); }}
-        className={`clip-media ring-offset-2 ring-offset-bg transition-shadow ${selected ? "ring-2 ring-accent" : ""}`}>
-        <ClipMedia clip={clip} />
+        className={`clip-media clip-edge ring-offset-2 ring-offset-bg ${selected ? "ring-2 ring-accent" : ""}`}>
+        <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.04]"><ClipMedia clip={clip} /></div>
         <div className="absolute top-2 left-2"><Pick clip={clip} list={list} selected={selected} show={hasSelection} /></div>
         <Fav clip={clip} className={`chip-on-media absolute top-2 right-2 size-7 !p-0 transition-opacity hover:bg-black ${clip.favourite ? "" : reveal}`} />
         {clip.duration != null && <span className="chip-on-media num pointer-events-none absolute right-2 bottom-2">{clock(clip.duration)}</span>}
         {note ? <span className="chip-on-media num pointer-events-none absolute bottom-2 left-2">{note}</span> : <Best clip={clip} className="pointer-events-none absolute bottom-2 left-2" />}
       </div>
-      <p className="mt-2 truncate font-medium" title={`${clip.name}.${clip.ext}`}>{clip.name || "(no name)"}</p>
+      <p className="num mt-2.5 truncate font-medium" title={`${clip.name}.${clip.ext}`}>{title.text}</p>
       <div className="num mt-0.5 flex items-center gap-2 text-[12.5px] text-muted">
         <GameLabel clip={clip} />
-        <span className="shrink-0 text-faint">{date(clip.recordedAt)}</span>
+        {!title.dated && <span className="shrink-0 text-faint">{date(clip.recordedAt)}</span>}
         {clip.tags.length > 0 && <span className="min-w-0 truncate text-accent" title={clip.tags.join(", ")}>#{clip.tags[0]}{clip.tags.length > 1 && ` +${clip.tags.length - 1}`}</span>}
       </div>
     </article>
@@ -138,14 +142,14 @@ export const ClipCard = memo(function ClipCard({ clip, list, note, at }: { clip:
 
 export const LIST_COLS = "grid grid-cols-[92px_minmax(140px,1fr)_minmax(100px,170px)_56px_68px_96px_28px] items-center gap-4";
 export const ClipRow = memo(function ClipRow({ clip, list }: { clip: Clip; list: number[] }) {
-  const { selected, hasSelection, onClick, onContextMenu } = useClipEvents(clip, list);
+  const { selected, hasSelection, onClick, onContextMenu } = useClipEvents(clip, list), title = useTitle(clip);
   return (
-    <div role="button" tabIndex={0} aria-label={`Open ${clip.name}`} onClick={onClick} onContextMenu={onContextMenu}
+    <div role="button" tabIndex={0} aria-label={`Open ${title.text}`} onClick={onClick} onContextMenu={onContextMenu}
       onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") openViewer(clip.id, list); }}
       className={`group num -mx-3 h-full rounded-lg px-3 text-[13px] focus-visible:outline-offset-[-2px] ${LIST_COLS} ${selected ? "bg-accent-soft" : "hover:bg-white/[0.04]"}`}>
       <div className="clip-media !rounded-md"><ClipMedia clip={clip} /><div className="absolute top-1 left-1"><Pick clip={clip} list={list} selected={selected} show={hasSelection} /></div></div>
       <div className="min-w-0">
-        <p className="flex items-center gap-2 font-medium" title={`${clip.name}.${clip.ext}`}><span className="truncate">{clip.name || "(no name)"}</span><Best clip={clip} className="shrink-0 !bg-accent-soft !text-[#cdbaff]" /></p>
+        <p className="flex items-center gap-2 font-medium" title={`${clip.name}.${clip.ext}`}><span className="truncate">{title.text}</span><Best clip={clip} className="shrink-0" /></p>
         {clip.tags.length > 0 && <p className="truncate text-xs text-accent">{clip.tags.map((t) => `#${t}`).join("  ")}</p>}
       </div>
       <GameLabel clip={clip} />

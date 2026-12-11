@@ -3,13 +3,36 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import type { Game } from "../lib/api";
 
-/** MEGAN's mark: a cat's-eye stone, lit down the middle. */
+/** MEGAN's mark: a cherry eye with a platinum slit down glossy black. */
 export function Eye({ size = 28, busy = false, className = "" }: { size?: number; busy?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} className={`${busy ? "eye-busy" : ""} ${className}`} aria-hidden>
-      <path d="M3 32C12 15 22 9 32 9s20 6 29 23c-9 17-19 23-29 23S12 49 3 32Z" fill="#7a58ea" />
-      <circle cx="32" cy="32" r="17" fill="#17112c" />
-      <path className="eye-slit" d="M32 14c4.6 6.4 6 12 6 18s-1.4 11.6-6 18c-4.6-6.4-6-12-6-18s1.4-11.6 6-18Z" fill="#d9ccff" />
+      <path d="M3 32C12 15 22 9 32 9s20 6 29 23c-9 17-19 23-29 23S12 49 3 32Z" fill="#d61f4c" />
+      <circle cx="32" cy="32" r="17" fill="#19070d" />
+      <path className="eye-slit" d="M32 14c4.6 6.4 6 12 6 18s-1.4 11.6-6 18c-4.6-6.4-6-12-6-18s1.4-11.6 6-18Z" fill="#fbeff1" />
+    </svg>
+  );
+}
+
+/** The bright line from MEGAN's eye, used to mark a place or a game. */
+export const Slit = ({ colour = "currentColor", height = 22, className = "" }: { colour?: string; height?: number; className?: string }) => (
+  <svg viewBox="0 0 12 36" width={height / 4.6} height={height} preserveAspectRatio="none" aria-hidden className={`shrink-0 ${className}`}><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.400 6 0Z" fill={colour} /></svg>
+);
+
+/** Your own logo from `local/logo.png` if you added one, otherwise the eye. */
+const own = Object.values(import.meta.glob<string>("../../local/logo.png", { eager: true, query: "?url", import: "default" }))[0];
+export const Logo = ({ size, busy }: { size: number; busy: boolean }) =>
+  own ? <img src={own} alt="" width={size + 8} height={size + 8} className="pointer-events-none shrink-0 drop-shadow-[0_0_10px_rgb(214_31_76/.45)]" />
+    : <Eye size={size} busy={busy} className="pointer-events-none shrink-0" />;
+
+/** Twin cherries, for pages with nothing in them yet. */
+export function Cherries({ size = 64, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} fill="none" aria-hidden className={className}>
+      <path d="M18 40C20 26 28 14 43 7c2 12 4 20 3 29" stroke="#8fae6a" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M43 7c7-4 14-2 18 4-7 4-14 2-18-4Z" fill="#8fae6a" />
+      <circle cx="18" cy="47" r="12.500" fill="#d61f4c" /><circle cx="46" cy="44" r="12.500" fill="#ec3a66" />
+      <path d="M12.500 41.500c1.600-2 3.600-3 5.800-3.200M40.500 38.500c1.600-2 3.600-3 5.800-3.200" stroke="#fbeff1" strokeWidth="2.600" strokeLinecap="round" />
     </svg>
   );
 }
@@ -161,7 +184,7 @@ export function Empty({ title, children, action }: { title: string; children?: R
   return (
     <div className="grid h-full min-h-64 place-items-center p-8 text-center">
       <div className="max-w-sm animate-in">
-        <Eye size={52} className="mx-auto mb-4 opacity-70" />
+        <Cherries className="mx-auto mb-4" />
         <p className="h-sec">{title}</p>
         {children && <div className="mt-1.5 text-muted">{children}</div>}
         {action && <div className="mt-5 flex justify-center gap-2">{action}</div>}
@@ -179,12 +202,13 @@ export function Bar({ value, label }: { value: number; label: string }) {
   );
 }
 
-export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+/** `tall` leaves room for the picture behind a page that has one. */
+export function PageHead({ title, sub, children, tall = false }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; tall?: boolean }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-7 pt-5 pb-5">
+    <header className={`flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-7 pb-5 ${tall ? "pt-[clamp(56px,17vh,180px)]" : "pt-4"}`}>
       <div className="min-w-0">
-        <h1 className="h-page truncate">{title}</h1>
-        {sub && <p className="num mt-1 text-muted">{sub}</p>}
+        <h1 className={`h-page truncate ${tall ? "!text-[clamp(32px,3.6vw,52px)] !leading-[1.15]" : ""}`}>{title}</h1>
+        {sub && <p className={`num mt-1 ${tall ? "text-text/80" : "text-muted"}`}>{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>

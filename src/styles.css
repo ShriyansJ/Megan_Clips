@@ -8,22 +8,24 @@
   --color-*: initial;
   --color-black: #000;
   --color-white: #fff;
-  --color-bg: #0c0b0f;
-  --color-side: #100f14;
-  --color-panel: #15141a;
-  --color-raised: #1d1b24;
-  --color-hover: #26232f;
+  --color-bg: #100b0b;
+  --color-side: #150e0e;
+  --color-panel: #1c1414;
+  --color-raised: #271b1b;
+  --color-hover: #332424;
   --color-line: rgb(255 255 255 / 0.07);
   --color-line-2: rgb(255 255 255 / 0.13);
-  --color-text: #eeebf4;
-  --color-muted: #a49fb1;
-  --color-faint: #7e788c;
-  --color-accent: #a583ff;
-  --color-accent-2: #7a58ea;
-  --color-accent-soft: rgb(165 131 255 / 0.14);
+  --color-text: #f9f0ee;
+  --color-muted: #bba6a3;
+  --color-faint: #947f7c;
+  /* Megan's cherry: pink where it is read, red where it is pressed. Honey, like the streak in her hair, stays for your best rounds. */
+  --color-accent: #ff7a8c;
+  --color-accent-2: #d61f4c;
+  --color-accent-soft: rgb(255 122 140 / 0.14);
+  --color-gold: #f2b566; 
   --color-good: #74cf9c;
-  --color-warn: #f0b866;
-  --color-bad: #ff7a85;
+  --color-warn: #ecd25c;
+  --color-bad: #ff8a4c; /* orange, so a problem never looks like the theme */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-in: in 0.22s var(--ease-out);
   --animate-fade: fade 0.18s ease-out;
@@ -45,7 +47,7 @@
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   input:focus-visible { outline: none; }
   img, video { -webkit-user-drag: none; }
-  ::selection { background: rgb(165 131 255 / 0.35); }
+  ::selection { background: rgb(255 122 140 / 0.35); }
   ::-webkit-scrollbar { width: 11px; height: 11px; }
   ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.11); border: 3px solid transparent; background-clip: content-box; border-radius: 9px; }
   ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.22); }
@@ -55,31 +57,41 @@
 @layer components {
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px;
-    font-weight: 500; white-space: nowrap; background: var(--color-raised); border: 1px solid var(--color-line); color: var(--color-text);
+    font-weight: 500; white-space: nowrap; background: rgb(255 255 255 / 0.07); border: 1px solid var(--color-line); color: var(--color-text);
     transition: background 0.14s, border-color 0.14s, color 0.14s;
   }
-  .btn:hover:not(:disabled) { background: var(--color-hover); border-color: var(--color-line-2); }
+  .btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); border-color: var(--color-line-2); }
   .btn-primary { background: var(--color-accent-2); border-color: transparent; color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: #8a69f5; border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { background: #bd1840; border-color: transparent; }
   .btn-ghost { background: transparent; border-color: transparent; color: var(--color-muted); }
   .btn-ghost:hover:not(:disabled) { color: var(--color-text); }
   .btn-danger { color: var(--color-bad); }
   .btn-icon { width: 32px; padding: 0; flex: none; }
-  .btn[aria-pressed="true"] { background: var(--color-accent-soft); border-color: rgb(165 131 255 / 0.3); color: #cdbaff; }
+  .btn[aria-pressed="true"] { background: var(--color-accent-soft); border-color: rgb(255 122 140 / 0.3); color: #ffbfc6; }
   .field {
     height: 34px; padding: 0 11px; border-radius: 8px; background: var(--color-bg); border: 1px solid var(--color-line-2);
     color: var(--color-text); transition: border-color 0.14s, box-shadow 0.14s;
   }
   .field:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
   .field::placeholder { color: var(--color-faint); }
-  .card { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 14px; }
-  .pop { background: #1b1922; border: 1px solid var(--color-line-2); border-radius: 11px; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); }
+  .card { background: rgb(255 255 255 / 0.04); border: 1px solid var(--color-line); border-radius: 14px; }
+  .pop { background: #211717; border: 1px solid var(--color-line-2); border-radius: 11px; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); }
   .num { font-variant-numeric: tabular-nums; }
-  .h-page { font-family: var(--font-display); font-weight: 500; font-size: 21px; letter-spacing: -0.02em; line-height: 1.2; }
-  .h-sec { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; }
-  .clip-media { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--color-panel); }
-  .chip-on-media { background: rgb(8 7 11 / 0.74); color: #fff; border-radius: 5px; padding: 1.5px 6px; font-size: 11.5px; font-weight: 500; }
+  .h-page { font-family: var(--font-display); font-weight: 500; font-size: 27px; letter-spacing: -0.03em; line-height: 1.25; }
+  .h-sec { font-weight: 600; font-size: 16px; letter-spacing: -0.005em; }
+  .clip-media { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--color-panel); }
+  .clip-edge::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); transition: box-shadow 0.2s; }
+  .clip-edge:hover::after { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.32); }
+  .chip-on-media { background: rgb(12 6 8 / 0.74); color: #fff; border-radius: 5px; padding: 1.5px 6px; font-size: 11.5px; font-weight: 500; }
 }
+
+/* Cherry light from one corner and honey from the other, whatever the picture's own colours are. */
+.cherry-light { background: radial-gradient(58% 62% at 0% 0%, rgb(214 31 76 / 0.3), transparent), radial-gradient(45% 50% at 100% 100%, rgb(196 118 52 / 0.14), transparent); }
+
+/* Light from the picture behind a page, and the picture itself. */
+.glow { filter: blur(36px) saturate(1.5); transform: scale(1.15); -webkit-mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); }
+.backdrop { -webkit-mask-image: linear-gradient(to bottom, #000 42%, transparent); mask-image: linear-gradient(to bottom, #000 42%, transparent); }
+.wall { opacity: 0.4; -webkit-mask-image: radial-gradient(70% 62% at 50% 46%, transparent 45%, #000); mask-image: radial-gradient(70% 62% at 50% 46%, transparent 45%, #000); }
 
 /* Filmstrip sprite: ten frames side by side. Used for hover when the original cannot be played. */
 @keyframes strip { to { background-position-x: 111.111%; } }

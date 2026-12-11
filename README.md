@@ -28,6 +28,9 @@ npm run package      # release build and installer
 cd src-tauri && cargo test
 ```
 
+To use your own icon without publishing it, put `logo.png`, an `icons` folder and a `tauri.json` that points at them in
+`local/`. Git ignores that folder, and `npm run package` picks it up.
+
 Set `MEGAN_DATA_DIR` to run against a throwaway library, and `MEGAN_LOG=debug` for detailed logs.
 
 ## How it works

@@ -9,8 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "app": "tauri dev",
-    "package": "tauri build"
+    "app": "node scripts/tauri.mjs dev",
+    "package": "node scripts/tauri.mjs build"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

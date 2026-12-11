@@ -1,12 +1,13 @@
 import { ChevronRight, Play } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { fileUrl, type Clip } from "../lib/api";
-import { ago, bytes, clock, footage, plural } from "../lib/format";
+import { ago, bestLabel, bytes, clock, footage, plural } from "../lib/format";
 import { go, openViewer, useGameStats, useStore } from "../lib/store";
 import { SelectionBar } from "../ui/Actions";
 import { Bar, Empty, Eye, gameColour } from "../ui/bits";
-import { ClipCard, ClipMedia, GameLabel } from "../ui/ClipCard";
-import { Cover, isDesktop } from "./Games";
+import { ClipCard, Fav, GameLabel, thumbUrl, useTitle } from "../ui/ClipCard";
+import { useClipScene } from "../ui/Scene";
+import { GameTile, isDesktop } from "./Games";
 
 const Head = ({ title, to }: { title: string; to?: () => void }) => (
   <div className="mb-3 flex items-center justify-between">
@@ -20,63 +21,84 @@ const Row = ({ clips }: { clips: Clip[] }) => {
   return <div className="grid grid-cols-2 gap-[18px] min-[1180px]:grid-cols-4">{clips.map((c) => <ClipCard key={c.id} clip={c} list={ids} />)}</div>;
 };
 
+type Pick = { clip: Clip; why: string };
+
+/** The latest clip, then favourites and the newest big rounds. */
+function usePicks(newest: Clip[]): Pick[] {
+  return useMemo(() => {
+    const ready = newest.filter((c) => c.cacheKey && !isDesktop(c)), latest = ready[0] ?? newest.find((c) => c.cacheKey);
+    if (!latest) return [];
+    const rest = [...ready.filter((c) => c.favourite).slice(0, 2), ...ready.filter((c) => (c.best ?? 0) >= 5)];
+    const others = [...new Set(rest)].filter((c) => c !== latest).slice(0, 4);
+    return [{ clip: latest, why: "Latest clip" }, ...others.map((c) => ({ clip: c, why: (c.best ?? 0) >= 5 ? (c.best === 5 ? "Ace" : `${bestLabel(c.best)} round`) : "Favourite" }))];
+  }, [newest]);
+}
+
+function Spotlight({ picks, list }: { picks: Pick[]; list: number[] }) {
+  const hero = useStore((s) => s.info!.settings.heroImage), cache = useStore((s) => s.info!.cacheDir);
+  const [id, setId] = useState<number | null>(null);
+  const at = Math.max(0, picks.findIndex((p) => p.clip.id === id)), { clip, why } = picks[at], title = useTitle(clip);
+  useClipScene(clip, at === 0 ? hero : null);
+  return (
+    <section aria-label="Spotlight" className="flex min-h-[clamp(300px,55vh,560px)] flex-col justify-end pb-7">
+      <div key={clip.id} className="max-w-[760px] animate-in">
+        <p className={`font-medium ${(clip.best ?? 0) >= 5 ? "text-gold" : "text-text/80"}`}>{why}</p>
+        <h1 className="num mt-1.5 line-clamp-2 font-display text-[clamp(28px,3.9vw,54px)] leading-[1.08] font-medium tracking-[-0.035em] text-balance">{title.text}</h1>
+        <p className="num mt-3 flex items-center gap-3 text-text/75"><GameLabel clip={clip} /><span>{ago(clip.recordedAt)}</span><span>{clock(clip.duration)}</span></p>
+      </div>
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div className="flex gap-2.5">
+          <button className="btn btn-primary !h-11 !rounded-xl !px-6 text-[15px]" onClick={() => openViewer(clip.id, list)}><Play size={16} fill="currentColor" strokeWidth={0} />Play</button>
+          <Fav clip={clip} size={18} className="btn !size-11 !rounded-xl !p-0 backdrop-blur-md" />
+        </div>
+        {picks.length > 1 && (
+          <div role="group" aria-label="Choose what plays here" className="flex gap-2.5">
+            {picks.map((p, i) => (
+              <button key={p.clip.id} aria-pressed={i === at} aria-label={`Show ${p.why.toLowerCase()}`} title={p.why} onClick={() => setId(p.clip.id)}
+                className={`clip-media clip-edge w-[clamp(84px,9vw,132px)] !rounded-[9px] transition-opacity ${i === at ? "ring-2 ring-white" : "opacity-65 hover:opacity-100"}`}>
+                <img src={i === 0 && hero ? fileUrl(hero) : thumbUrl(cache, p.clip.cacheKey!)} alt="" className="size-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Overview() {
-  const clips = useStore((s) => s.clips), hero = useStore((s) => s.info!.settings.heroImage), scanning = useStore((s) => s.info!.scan.running);
+  const clips = useStore((s) => s.clips), scanning = useStore((s) => s.info!.scan.running);
   const stats = useGameStats();
   const newest = useMemo(() => [...clips].sort((a, b) => b.recordedAt - a.recordedAt), [clips]);
   const favourites = useMemo(() => newest.filter((c) => c.favourite), [newest]);
   const best = useMemo(() => newest.filter((c) => (c.best ?? 0) >= 4).sort((a, b) => b.best! - a.best! || b.recordedAt - a.recordedAt), [newest]);
-  const lead = newest.find((c) => c.cacheKey && !isDesktop(c)) ?? newest.find((c) => c.cacheKey);
+  const picks = usePicks(newest);
   if (!clips.length) return <Empty title={scanning ? "Looking through your folder" : "Your library is empty"}>{scanning ? "Clips appear here as they are found." : "No video files were found in the folders you added."}</Empty>;
-  const recent = newest.filter((c) => c !== lead).slice(0, 8);
+  const recent = newest.filter((c) => c !== picks[0]?.clip).slice(0, 8);
   const games = stats.filter((s) => s.game && s.game.kind !== "other" && s.clips.length);
-  const size = clips.reduce((n, c) => n + c.size, 0);
   const figures: [string, string][] = [
-    ["Clips", clips.length.toLocaleString()], ["Footage", footage(clips.reduce((n, c) => n + (c.duration ?? 0), 0))], ["Storage", bytes(size)],
-    ["Games", String(games.length)], ["Favourites", favourites.length.toLocaleString()],
+    [clips.length.toLocaleString(), clips.length === 1 ? "clip" : "clips"], [footage(clips.reduce((n, c) => n + (c.duration ?? 0), 0)), "of footage"], [bytes(clips.reduce((n, c) => n + c.size, 0)), "stored"],
+    [String(games.length), games.length === 1 ? "game" : "games"], ...(favourites.length ? [[favourites.length.toLocaleString(), favourites.length === 1 ? "favourite" : "favourites"] as [string, string]] : []),
   ];
   return (
-    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <div className="px-7 pt-1 pb-12">
-        {lead && (
-          <section aria-label="Latest clip" className="relative h-[clamp(280px,44vh,440px)] overflow-hidden rounded-2xl bg-panel">
-            {hero ? <img src={fileUrl(hero)} alt="" className="absolute inset-0 size-full object-cover" /> : <ClipMedia clip={lead} live />}
-            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgb(12_11_15/.92),rgb(12_11_15/.25)_55%,transparent)]" />
-            <div className="absolute inset-x-7 bottom-6 flex items-end justify-between gap-6">
-              <div className="min-w-0">
-                <p className="text-muted">Latest clip, {ago(lead.recordedAt)}</p>
-                <h1 className="mt-1 line-clamp-2 font-display text-[clamp(20px,2.3vw,30px)] leading-[1.15] font-medium tracking-[-0.025em]">{lead.name}</h1>
-                <p className="num mt-2 flex items-center gap-3 text-muted"><GameLabel clip={lead} /><span>{clock(lead.duration)}</span></p>
-              </div>
-              <button className="btn btn-primary !h-11 !rounded-xl !px-5 text-[15px]" onClick={() => openViewer(lead.id, newest.map((c) => c.id))}><Play size={16} fill="currentColor" strokeWidth={0} />Play</button>
-            </div>
-          </section>
-        )}
-
-        <dl className="num flex flex-wrap gap-x-12 gap-y-4 border-b border-line px-1 pt-6 pb-6">
-          {figures.map(([k, v]) => <div key={k}><dd className="font-display text-[22px] leading-tight font-medium tracking-[-0.03em]">{v}</dd><dt className="mt-1 text-muted">{k}</dt></div>)}
-        </dl>
+    <div data-scroller className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="px-7 pb-12">
+        {picks.length > 0 && <Spotlight picks={picks} list={newest.map((c) => c.id)} />}
+        <p className="num flex flex-wrap gap-x-7 gap-y-1 text-[14.5px] text-muted">{figures.map(([n, what]) => <span key={what}><span className="font-semibold text-text">{n}</span> {what}</span>)}</p>
 
         <Progress />
-        <section className="mt-8"><Head title="Recent clips" to={() => go({ page: "clips" })} /><Row clips={recent} /></section>
-        {best.length > 0 && <section className="mt-9"><Head title="Your best rounds" to={() => go({ page: "highlights" })} /><Row clips={best.slice(0, 4)} /></section>}
+        {best.length > 0 && <section className="mt-8"><Head title="Your best rounds" to={() => go({ page: "highlights" })} /><Row clips={best.slice(0, 4)} /></section>}
+        <section className="mt-9"><Head title="Recent clips" to={() => go({ page: "clips" })} /><Row clips={recent} /></section>
         {favourites.length > 0 && <section className="mt-9"><Head title="Favourites" to={() => go({ page: "favourites" })} /><Row clips={favourites.slice(0, 4)} /></section>}
-
+        {games.length > 0 && (
+          <section className="mt-9"><Head title="Your games" to={() => go({ page: "games" })} />
+            <div className="grid grid-cols-2 gap-[18px] min-[1180px]:grid-cols-4">{games.slice(0, 4).map((s) => <GameTile key={s.game!.id} stats={s} />)}</div>
+          </section>
+        )}
         <section className="mt-9">
           <Head title="Storage by game" to={() => go({ page: "storage" })} />
           <StorageByGame />
         </section>
-        {games.length > 0 && (
-          <section className="mt-9"><Head title="Your games" to={() => go({ page: "games" })} />
-            <div className="grid grid-cols-2 gap-[18px] min-[1180px]:grid-cols-4">
-              {games.slice(0, 4).map((s) => (
-                <button key={s.game!.id} onClick={() => go({ page: "game", id: s.game!.id })} className="clip-media group text-left"><Cover stats={s} className="transition-transform duration-500 ease-out group-hover:scale-[1.035]" />
-                  <span className="absolute inset-0 bg-[linear-gradient(to_top,rgb(12_11_15/.88),transparent_65%)]" />
-                  <span className="absolute inset-x-3.5 bottom-3"><span className="block truncate font-display text-[14px] font-medium">{s.game!.name}</span><span className="num text-[12.5px] text-muted">{plural(s.clips.length, "clip")}</span></span></button>
-              ))}
-            </div>
-          </section>
-        )}
       </div>
       <SelectionBar all={recent.map((c) => c.id)} />
     </div>

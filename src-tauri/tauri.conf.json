@@ -22,7 +22,7 @@
         "shadow": true,
         "center": true,
         "visible": false,
-        "backgroundColor": "#0b0a0e",
+        "backgroundColor": "#100b0b",
         "dragDropEnabled": false
       }
     ],
@@ -37,6 +37,6 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "category": "Video",
     "shortDescription": "Personal AI-powered video clip library",
-    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "installer.nsh" } }
   }
 }

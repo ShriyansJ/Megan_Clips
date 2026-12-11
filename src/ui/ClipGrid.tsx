@@ -6,7 +6,7 @@ import { ClipCard, ClipRow, LIST_COLS } from "./ClipCard";
 
 export type Section = { key: string; title?: ReactNode; clips: Clip[] };
 type Row = { key: string; title?: ReactNode; clips?: Clip[] };
-const GAP = 18, PAD = 28, MIN = 236, CAPTION = 50;
+const GAP = 18, PAD = 28, MIN = 236, CAPTION = 52;
 
 /** Virtualised, so ten thousand clips scroll like ten. Optional headings split it into sections. */
 export function ClipGrid({ sections, header, scrollTo }: { sections: Section[]; header?: ReactNode; scrollTo?: string | null }) {

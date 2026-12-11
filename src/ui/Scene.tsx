@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState } from "react";
+import { fileUrl, type Clip } from "../lib/api";
+import { setScene, useStore, type Scene } from "../lib/store";
+import { Preview, previewFrom, thumbUrl } from "./ClipCard";
+
+/** What a clip looks like behind a page. */
+export const useClipScene = (clip: Clip | null | undefined, image?: string | null) => {
+  const cache = useStore((s) => s.info!.cacheDir), key = clip?.cacheKey;
+  const src = image ? fileUrl(image) : clip && key ? thumbUrl(cache, key) : null;
+  useEffect(() => {
+    setScene(src ? { src, clip: image ? undefined : clip ?? undefined } : null);
+  }, [src, clip?.id]);
+  useEffect(() => () => setScene(null), []);
+};
+
+/** The picture's colours as soft light. Drawn at 32 × 18, so stretching it does nearly all of the blurring for free. */
+export function Glow({ src, className = "" }: { src: string | null; className?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const g = ref.current!.getContext("2d")!;
+    if (!src) { g.clearRect(0, 0, 32, 18); return; }
+    const img = new Image();
+    img.onload = () => { g.clearRect(0, 0, 32, 18); g.drawImage(img, 0, 0, 32, 18); };
+    img.src = src;
+    return () => { img.onload = null; };
+  }, [src]);
+  return <canvas ref={ref} width={32} height={18} aria-hidden className={`glow pointer-events-none absolute inset-0 size-full ${className}`} />;
+}
+
+/** Light from the page's picture, behind the whole window. Pages without one keep a trace of the last. */
+export function Ambient() {
+  const scene = useStore((s) => s.scene), [last, setLast] = useState<string | null>(null);
+  useEffect(() => { if (scene) setLast(scene.src); }, [scene]);
+  return <>
+    <Glow src={scene?.src ?? last} className={`transition-opacity duration-700 ${scene ? "opacity-40" : "opacity-15"}`} />
+    <div aria-hidden className="cherry-light pointer-events-none absolute inset-0" />
+  </>;
+}
+
+/** The same light, around an open clip. Sits behind the top bar so the window buttons stay in reach. */
+export function ViewerLight() {
+  const cache = useStore((s) => s.info!.cacheDir), key = useStore((s) => (s.viewer ? s.byId.get(s.viewer.id)?.cacheKey : null));
+  return <div className="absolute inset-0 animate-fade overflow-hidden bg-bg"><Glow src={key ? thumbUrl(cache, key) : null} className="opacity-45" /></div>;
+}
+
+/** The page's picture itself, full width behind the title. It dims as you scroll, and its video stops when nobody can see it. */
+export function Backdrop() {
+  const scene = useStore((s) => s.scene), enabled = useStore((s) => s.info!.settings.hoverPreview), viewing = useStore((s) => s.viewer != null);
+  const box = useRef<HTMLDivElement>(null);
+  const [layers, setLayers] = useState<Scene[]>([]), [away, setAway] = useState(false), [hidden, setHidden] = useState(document.hidden);
+  useEffect(() => {
+    setLayers((l) => (scene ? [...l.slice(-1), scene] : []));
+    if (!scene) return;
+    const t = setTimeout(() => setLayers([scene]), 700);
+    return () => clearTimeout(t);
+  }, [scene]);
+  useEffect(() => {
+    const place = (y: number) => { const f = Math.min(1, y / 340); if (box.current) box.current.style.opacity = String(1 - f * 0.92); setAway(f >= 1); };
+    const scroll = (e: Event) => { const t = e.target as HTMLElement; if (t.matches?.("main [data-scroller]")) place(t.scrollTop); };
+    const vis = () => setHidden(document.hidden);
+    place(0);
+    addEventListener("scroll", scroll, true);
+    document.addEventListener("visibilitychange", vis);
+    return () => { removeEventListener("scroll", scroll, true); document.removeEventListener("visibilitychange", vis); };
+  }, [scene == null]);
+  const live = enabled && !viewing && !away && !hidden;
+  return (
+    <div ref={box} aria-hidden className="backdrop pointer-events-none absolute inset-x-0 top-0 h-[min(68vh,680px)] overflow-hidden">
+      {layers.map((s, i) => (
+        <div key={s.src} className="absolute inset-0 animate-[fade_0.6s_ease-out]">
+          <img src={s.src} alt="" className="absolute inset-0 size-full object-cover" />
+          {live && s.clip && i === layers.length - 1 && <Preview path={s.clip.path} from={previewFrom(s.clip)} onFail={() => {}} />}
+        </div>
+      ))}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(16_11_11/.82),rgb(16_11_11/.45)_45%,rgb(16_11_11/.1)_80%),linear-gradient(to_bottom,rgb(16_11_11/.66),transparent_20%),linear-gradient(to_top,rgb(16_11_11/.75),transparent_60%)]" />
+    </div>
+  );
+}

@@ -12,6 +12,8 @@ export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "s
 export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5" };
 export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any" };
 export type Toast = { id: number; text: string; tone: "ok" | "bad" };
+/** What a page shows behind itself: a picture, and the clip it came from if it can play. */
+export type Scene = { src: string; clip?: Clip };
 type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean };
 
 const PREFS = "megan.prefs";
@@ -28,12 +30,13 @@ type State = {
   viewer: { id: number; list: number[]; at?: number } | null;
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
+  scene: Scene | null;
 };
 
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [],
+  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [], scene: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -144,6 +147,7 @@ export function setQuery(query: string) {
 export const setFilters = (f: Partial<Filters>) => set((s) => ({ filters: { ...s.filters, ...f } }));
 export const openViewer = (id: number, list: number[], at?: number) => set({ viewer: { id, list, at }, menu: null });
 export const closeViewer = () => set({ viewer: null });
+export const setScene = (scene: Scene | null) => set({ scene });
 export const clearSelection = () => set({ selected: new Set(), anchor: null });
 
 export function select(id: number, list: number[], mode: "toggle" | "range") {

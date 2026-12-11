@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { call, fileUrl, type Clip, type ClipDetail } from "../lib/api";
-import { bestLabel, bytes, clock, dateTime, percent } from "../lib/format";
+import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/format";
 import { act, closeViewer, go, setPrefs, useGameMap, useStore } from "../lib/store";
 import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
 import { Bar, Dot, gameColour, Popover, Select } from "./bits";
@@ -18,7 +18,7 @@ const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, l
 export function Viewer() {
   const viewer = useStore((s) => s.viewer)!;
   const clip = useStore((s) => s.byId.get(viewer.id));
-  const [detail, setDetail] = useState<ClipDetail | null>(null);
+  const [detail, setDetail] = useState<ClipDetail | null>(null), games = useGameMap();
   const stamp = clip && `${clip.id}|${clip.cacheKey}|${clip.gameId}|${clip.gameSource}|${clip.confidence}|${clip.aiState}|${clip.indexState}`;
   const collections = useStore((s) => s.collections), seeker = useRef<((t: number) => void) | null>(null);
   useEffect(() => {
@@ -34,6 +34,10 @@ export function Viewer() {
   useEffect(() => setDetail(null), [viewer.id]);
   useEffect(() => { if (!clip) closeViewer(); }, [clip]); // the file was removed while open
 
+  // The page behind is hidden while a clip is open, so hand the keyboard back to where it was.
+  const before = useRef(document.activeElement as HTMLElement | null);
+  useEffect(() => () => { requestAnimationFrame(() => before.current?.focus?.({ preventScroll: true })); }, []);
+
   const at = viewer.list.indexOf(viewer.id);
   const step = useCallback((d: number) => {
     const next = viewer.list[at + d];
@@ -41,10 +45,10 @@ export function Viewer() {
   }, [viewer, at]);
   if (!clip) return null;
   return (
-    <section aria-label={`Viewing ${clip.name}`} className="absolute inset-0 z-30 flex animate-fade flex-col bg-bg">
+    <section aria-label={`Viewing ${clip.name}`} className="absolute inset-0 z-30 flex animate-fade flex-col">
       <div className="flex items-center gap-3 px-5 pb-3">
         <button className="btn btn-ghost btn-icon" aria-label="Close" title="Close (Esc)" onClick={closeViewer}><X size={18} /></button>
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold" title={clip.path}>{clip.name || "(no name)"}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold" title={clip.path}>{clipTitle(clip, clip.gameId != null ? games.get(clip.gameId)?.name : null).text}</h1>
         {viewer.list.length > 1 && (
           <div className="num flex items-center gap-1 text-muted">
             <button className="btn btn-ghost btn-icon" aria-label="Previous clip" title="Previous (P)" disabled={at <= 0} onClick={() => step(-1)}><ChevronLeft size={18} /></button>
@@ -152,7 +156,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
             </div>
           )}
         </div>
-        <div className={`flex items-center gap-1 bg-[#0a090d] px-3 py-2 transition-opacity ${full ? "absolute inset-x-0 bottom-0 bg-black/80" : ""} ${hide ? "opacity-0" : ""}`}>
+        <div className={`flex items-center gap-1 bg-[#0d080a] px-3 py-2 transition-opacity ${full ? "absolute inset-x-0 bottom-0 bg-black/80" : ""} ${hide ? "opacity-0" : ""}`}>
           <button className={button} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)" onClick={toggle}>{playing ? <Pause size={19} fill="currentColor" strokeWidth={0} /> : <Play size={19} fill="currentColor" strokeWidth={0} />}</button>
           <button className={button} aria-label="Previous frame" title="Back one frame ( , )" onClick={() => nudge(-1)}><StepBack size={16} /></button>
           <button className={button} aria-label="Next frame" title="Forward one frame ( . )" onClick={() => nudge(1)}><StepForward size={16} /></button>
@@ -174,7 +178,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
 }
 
 /** Marks a kill above the seek bar. The bar's thumb is 13px wide, so its travel is inset by half of that. */
-const Tick = ({ at }: { at: number }) => <span aria-hidden className="pointer-events-none absolute -top-[3px] h-[5px] w-[3px] -translate-x-1/2 rounded-full bg-warn" style={{ left: `calc(6.5px + (100% - 13px) * ${at})` }} />;
+const Tick = ({ at }: { at: number }) => <span aria-hidden className="pointer-events-none absolute -top-[3px] h-[5px] w-[3px] -translate-x-1/2 rounded-full bg-gold" style={{ left: `calc(6.5px + (100% - 13px) * ${at})` }} />;
 
 function Filmstrip({ detail, moments, time, length, seek }: { detail: ClipDetail | null; moments: number[]; time: number; length: number; seek: (t: number) => void }) {
   const times = detail?.stripTimes ?? [];
@@ -188,7 +192,7 @@ function Filmstrip({ detail, moments, time, length, seek }: { detail: ClipDetail
         <div key={i} title={clock(t)} className="h-full flex-1 border-r border-black/60 bg-center opacity-85 transition-opacity last:border-0 hover:opacity-100"
           style={{ backgroundImage: `url("${fileUrl(detail.strip!)}")`, backgroundSize: `${times.length * 100}% 100%`, backgroundPosition: `${(i / (times.length - 1)) * 100}% 50%` }} />
       ))}
-      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute top-0 h-2 w-[3px] -translate-x-1/2 rounded-b-full bg-warn" style={{ left: `${(m / (length || 1)) * 100}%` }} />)}
+      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute top-0 h-2 w-[3px] -translate-x-1/2 rounded-b-full bg-gold" style={{ left: `${(m / (length || 1)) * 100}%` }} />)}
       <div className="pointer-events-none absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/.5)]" style={{ left: `${(time / (length || 1)) * 100}%` }} />
     </div>
   );
@@ -220,7 +224,7 @@ function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; s
 
       {clip.moments.length > 0 && (
         <div>
-          <h2 className="mb-2 flex items-baseline justify-between font-medium text-muted">Your kills{bestLabel(clip.best) && <span className="font-semibold text-accent">{bestLabel(clip.best)}</span>}</h2>
+          <h2 className="mb-2 flex items-baseline justify-between font-medium text-muted">Your kills{bestLabel(clip.best) && <span className="font-semibold text-gold">{bestLabel(clip.best)}</span>}</h2>
           <div className="flex flex-wrap gap-1.5">
             {clip.moments.map((m, i) => <button key={i} className="btn num !h-7 !px-2.5 text-xs" aria-label={`Go to kill at ${clock(m)}`} onClick={() => seek(Math.max(0, m - LEAD))}>{clock(m)}</button>)}
           </div>
@@ -232,7 +236,7 @@ function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; s
         <h2 className="mb-2 font-medium text-muted">Tags</h2>
         <div className="flex flex-wrap gap-1.5">
           {clip.tags.map((t) => (
-            <span key={t} className="flex h-7 max-w-full items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-[#cdbaff]"><span className="truncate">{t}</span>
+            <span key={t} className="flex h-7 max-w-full items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-[#ffbfc6]"><span className="truncate">{t}</span>
               <button aria-label={`Remove tag ${t}`} className="grid size-5 shrink-0 place-items-center rounded hover:bg-white/10" onClick={() => void act("remove_tag", { ids: [clip.id], name: t })}><X size={12} /></button></span>
           ))}
           <button className="btn !h-7 !px-2 text-xs" onClick={() => setAsk({ kind: "tag", ids: [clip.id] })}><Plus size={13} />Add tag</button>

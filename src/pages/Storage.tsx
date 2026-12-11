@@ -4,7 +4,7 @@ import { call, type CacheInfo, type Clip } from "../lib/api";
 import { bytes, clock, date, plural } from "../lib/format";
 import { act, openViewer, useStore } from "../lib/store";
 import { Confirm, Empty, PageHead } from "../ui/bits";
-import { ClipMedia, GameLabel } from "../ui/ClipCard";
+import { ClipMedia, GameLabel, useTitle } from "../ui/ClipCard";
 import { StorageByGame } from "./Overview";
 
 /** Same length to the hundredth and the same recording time: almost certainly the same recording twice. */
@@ -18,14 +18,17 @@ function duplicates(clips: Clip[]) {
   return [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort((a, b) => b.size - a.size));
 }
 
-const FileRow = ({ clip, list }: { clip: Clip; list: number[] }) => (
+const FileRow = ({ clip, list }: { clip: Clip; list: number[] }) => {
+  const title = useTitle(clip);
+  return (
   <li className="num flex items-center gap-4 py-2">
     <button aria-label={`Open ${clip.name}`} onClick={() => openViewer(clip.id, list)} className="clip-media w-[92px] shrink-0 !rounded-md"><ClipMedia clip={clip} /></button>
-    <div className="min-w-0 flex-1"><p className="truncate font-medium" title={clip.path}>{clip.name || "(no name)"}</p><p className="flex gap-2 text-[12.5px] text-muted"><GameLabel clip={clip} /><span className="text-faint">{date(clip.recordedAt)}</span></p></div>
+    <div className="min-w-0 flex-1"><p className="truncate font-medium" title={clip.path}>{title.text}</p><p className="flex gap-2 text-[12.5px] text-muted"><GameLabel clip={clip} />{!title.dated && <span className="text-faint">{date(clip.recordedAt)}</span>}</p></div>
     <span className="w-14 text-right text-muted">{clock(clip.duration)}</span><span className="w-20 text-right font-medium">{bytes(clip.size)}</span>
     <button className="btn btn-ghost btn-icon" aria-label="Show in File Explorer" title="Show in File Explorer" onClick={() => void act("reveal_clip", { id: clip.id })}><FolderOpen size={15} /></button>
   </li>
-);
+  );
+};
 
 export function Storage() {
   const clips = useStore((s) => s.clips);

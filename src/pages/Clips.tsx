@@ -5,27 +5,28 @@ import { bytes, footage, plural } from "../lib/format";
 import { go, NO_FILTERS, saveSettings, setQuery, useStore, useVisible } from "../lib/store";
 import { FilterBar, isFiltered, SelectionBar } from "../ui/Actions";
 import { Empty, PageHead, Select } from "../ui/bits";
-import { ClipCard } from "../ui/ClipCard";
+import { ClipCard, thumbUrl } from "../ui/ClipCard";
 import { ClipGrid, type Section } from "../ui/ClipGrid";
+import { isDesktop } from "./Games";
 
 export const totals = (clips: Clip[]) =>
   `${plural(clips.length, "clip")}, ${footage(clips.reduce((n, c) => n + (c.duration ?? 0), 0))}, ${bytes(clips.reduce((n, c) => n + c.size, 0))}`;
 
 /** A filterable page of clips. Every clip list in MEGAN is this with a different starting set. */
-export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFavourites, group }: {
-  title: ReactNode; clips: Clip[]; empty: ReactNode; actions?: ReactNode; above?: ReactNode; hideGame?: boolean; hideFavourites?: boolean; group?: (c: Clip[]) => Section[];
+export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFavourites, group, tall }: {
+  title: ReactNode; clips: Clip[]; empty: ReactNode; actions?: ReactNode; above?: ReactNode; hideGame?: boolean; hideFavourites?: boolean; tall?: boolean; group?: (c: Clip[]) => Section[];
 }) {
   const visible = useVisible(clips), filtered = useStore((s) => s.query !== "" || isFiltered(s.filters));
   const sections = useMemo(() => (group ? group(visible) : [{ key: "all", clips: visible }]), [visible, group]);
   const ids = useMemo(() => visible.map((c) => c.id), [visible]);
   const head = <>
-    <PageHead title={title} sub={clips.length > 0 && (filtered ? `${visible.length.toLocaleString()} of ${plural(clips.length, "clip")}` : totals(clips))}>{actions}</PageHead>
+    <PageHead tall={tall} title={title} sub={clips.length > 0 && (filtered ? `${visible.length.toLocaleString()} of ${plural(clips.length, "clip")}` : totals(clips))}>{actions}</PageHead>
     {above}
     {clips.length > 0 && <FilterBar hideGame={hideGame} hideFavourites={hideFavourites} hideSort={!!group} />}
   </>;
   if (!visible.length) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto">{head}
+      <div data-scroller className="flex h-full flex-col overflow-y-auto">{head}
         <div className="min-h-64 flex-1">{clips.length === 0 ? empty : <Empty title="No clips match" action={<button className="btn" onClick={() => { useStore.setState({ filters: NO_FILTERS }); setQuery(""); }}>Clear search and filters</button>}>Try a shorter search or fewer filters.</Empty>}</div>
       </div>
     );
@@ -46,7 +47,7 @@ export function Favourites() {
 }
 
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const heading = (title: string, n: number) => <h2 className="num flex items-baseline gap-2.5"><span className="h-sec">{title}</span><span className="text-faint">{plural(n, "clip")}</span></h2>;
+const heading = (title: string, n: number) => <h2 className="num flex items-baseline gap-2.5"><span className="h-sec">{title}</span><span className="text-muted">{plural(n, "clip")}</span></h2>;
 
 function groupBy(clips: Clip[], when: (c: Clip) => number, label: (ms: number) => string): Section[] {
   const out: (Section & { label: string })[] = [];
@@ -87,7 +88,7 @@ export function Timeline() {
           <button key={m.key} title={`${m.key}: ${plural(m.clips.length, "clip")}`} aria-label={`Jump to ${m.key}, ${plural(m.clips.length, "clip")}`} onClick={() => { setJump(null); requestAnimationFrame(() => setJump(m.key)); }}
             className="group flex min-w-9 flex-1 flex-col justify-end gap-1.5 text-center text-[11.5px] text-faint focus-visible:outline-offset-[-2px]">
             <span className="num opacity-0 group-hover:opacity-100">{m.clips.length}</span>
-            <span className="mx-auto w-full max-w-14 rounded-t-[5px] rounded-b-[2px] bg-accent-2/55 transition-colors group-hover:bg-accent" style={{ height: `${Math.max(3, (m.clips.length / most) * 52)}px` }} />
+            <span className="mx-auto w-full max-w-14 rounded-t-[5px] rounded-b-[2px] bg-[linear-gradient(to_top,rgb(214_31_76/.35),var(--color-accent))] opacity-80 transition-opacity group-hover:opacity-100" style={{ height: `${Math.max(3, (m.clips.length / most) * 52)}px` }} />
             <span className="truncate group-hover:text-text">{d.toLocaleDateString(undefined, { month: "short" })}{d.getMonth() === 0 || m === months[0] ? ` ${String(d.getFullYear()).slice(2)}` : ""}</span>
           </button>
         );
@@ -119,6 +120,17 @@ function Results({ matches, note }: { matches: Match[]; note: (m: Match) => stri
   </>;
 }
 
+/** Your newest clips, faintly, behind an empty search: these are the pictures it looks through. */
+function Wall() {
+  const clips = useStore((s) => s.clips), cache = useStore((s) => s.info!.cacheDir);
+  const keys = useMemo(() => clips.filter((c) => c.cacheKey && !isDesktop(c)).sort((a, b) => b.recordedAt - a.recordedAt).slice(0, 48).map((c) => c.cacheKey!), [clips]);
+  return (
+    <div aria-hidden className="wall pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 p-3">{keys.map((k) => <img key={k} src={thumbUrl(cache, k)} alt="" loading="lazy" className="aspect-video w-full rounded-xl object-cover" />)}</div>
+    </div>
+  );
+}
+
 const IDEAS = ["night city", "driving a car", "snowy mountain", "inventory screen", "Discord call", "dark hallway", "golf course"];
 let lastSearch: { q: string; matches: Match[] } | null = null;
 export function Search() {
@@ -129,21 +141,25 @@ export function Search() {
     try { const m = await call<Match[]>("search_clips", { query: text }); lastSearch = { q: text, matches: m }; setMatches(m); } catch (e) { setError(String(e)); }
     setBusy(false);
   };
+  const idle = !matches && !busy && !error;
   return (
-    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+    <div className={`relative h-full overflow-y-auto [scrollbar-gutter:stable] ${idle ? "flex flex-col" : ""}`}>
+      {idle && <Wall />}
+      <div className={idle ? "relative my-auto pb-[8vh] text-center [&>header]:justify-center" : ""}>
       <PageHead title="AI Search" sub="Describe what was on screen. MEGAN looks at the pictures, not the filenames." />
       <NeedsModel title="Search by what's in the clip">
-        <form className="flex gap-2 px-7 pb-4" onSubmit={(e: FormEvent) => { e.preventDefault(); void run(q); }}>
+        <form className={`flex gap-2 px-7 pb-4 ${idle ? "justify-center" : ""}`} onSubmit={(e: FormEvent) => { e.preventDefault(); void run(q); }}>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label="Describe a moment" placeholder="A sniper scope on a desert map" className="field !h-11 w-full max-w-xl !px-4 text-[15px]" />
           <button className="btn btn-primary !h-11 !px-5" disabled={busy || !q.trim()}><Sparkles size={16} />{busy ? "Searching…" : "Search"}</button>
         </form>
-        <div className="flex flex-wrap gap-1.5 px-7 pb-6">{IDEAS.map((i) => <button key={i} className="btn !h-7 !px-2.5 text-xs !text-muted" onClick={() => void run(i)}>{i}</button>)}</div>
+        <div className={`flex flex-wrap gap-1.5 px-7 pb-6 ${idle ? "justify-center" : ""}`}>{IDEAS.map((i) => <button key={i} className="btn !h-7 !px-2.5 text-xs !text-muted" onClick={() => void run(i)}>{i}</button>)}</div>
         {error && <p className="px-7 pb-4 text-bad">{error}</p>}
         {matches && <>
           <p className="px-7 pb-3 text-muted">Closest matches first. Opening one jumps to the moment that matched.</p>
           <Results matches={matches} note={(m) => (m.onScreen ? "Text on screen" : undefined)} />
         </>}
       </NeedsModel>
+      </div>
     </div>
   );
 }

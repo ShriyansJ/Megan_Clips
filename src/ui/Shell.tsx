@@ -5,7 +5,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
-import { Bar, Eye } from "./bits";
+import { Bar, Logo, Slit } from "./bits";
+import { Ambient, Backdrop, ViewerLight } from "./Scene";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
   { title: "Library", items: [
@@ -37,9 +38,9 @@ function Sidebar() {
   const todo = stage.left, total = stage.done + todo;
   const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0 };
   return (
-    <nav aria-label="Main" className={`flex h-full shrink-0 flex-col border-r border-line bg-side transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
+    <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col bg-side/70 transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
-        <Eye size={30} busy={todo > 0 && !paused} className="pointer-events-none shrink-0" />
+        <Logo size={30} busy={todo > 0 && !paused} />
         {!collapsed && <span className="pointer-events-none font-display text-[16px] font-semibold tracking-[0.02em]">MEGAN</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3">
@@ -48,7 +49,8 @@ function Sidebar() {
             {collapsed ? <div className="mx-2 mb-2 border-t border-line" /> : <p className="mb-1 px-2.5 text-[12px] text-faint">{g.title}</p>}
             {g.items.map(({ page: p, label, icon: Icon }) => (
               <button key={p} title={collapsed ? label : undefined} aria-label={label} aria-current={current === p ? "page" : undefined} onClick={() => go({ page: p })}
-                className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-accent-soft text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
+                className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-[linear-gradient(90deg,rgb(255_122_140/.2),rgb(255_122_140/.03))] text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
+                {current === p && <Slit height={24} className="absolute top-[5px] -left-[2px] text-accent" />}
                 <Icon size={17} strokeWidth={1.8} className={current === p ? "text-accent" : ""} />
                 {!collapsed && <span className="flex-1 truncate text-left font-medium">{label}</span>}
                 {!!badge[p] && (collapsed
@@ -82,7 +84,7 @@ export function WindowControls() {
     const off = w.onResized(sync);
     return () => void off.then((f) => f());
   }, []);
-  const cls = "grid h-full w-[46px] place-items-center text-muted hover:text-text focus-visible:outline-offset-[-3px]";
+  const cls = "grid h-full w-[46px] place-items-center text-text/80 hover:text-text focus-visible:outline-offset-[-3px]";
   return (
     <div className="flex h-9 shrink-0 self-start">
       <button tabIndex={-1} aria-label="Minimise" className={`${cls} hover:bg-white/8`} onClick={() => void w.minimize()}><Minus size={15} /></button>
@@ -112,9 +114,9 @@ function TopBar() {
       <button className="btn btn-ghost btn-icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title="Toggle sidebar" onClick={() => setPrefs({ collapsed: !collapsed })}><PanelLeft size={17} /></button>
       <button className="btn btn-ghost btn-icon" aria-label="Back" title="Back" disabled={!canBack} onClick={back}><ArrowLeft size={17} /></button>
       <div className="relative ml-1.5 w-full max-w-[440px]">
-        <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+        <Search size={15} className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted" />
         <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
-          aria-label="Search clips" placeholder="Search names, games and tags" spellCheck={false} className="field w-full !bg-panel pr-16 pl-9" />
+          aria-label="Search clips" placeholder="Search names, games and tags" spellCheck={false} className="field w-full !border-line-2 !bg-bg/55 pr-16 pl-9 backdrop-blur-md" />
         {query
           ? <button className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-text" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={14} /></button>
           : <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-sans text-xs text-faint">Ctrl K</kbd>}
@@ -140,11 +142,14 @@ export function Toasts() {
 
 export function Shell({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   return (
-    <div className="flex h-full">
+    <div className="relative isolate flex h-full overflow-hidden">
+      <Ambient />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <TopBar />
-        <main className="relative min-h-0 flex-1">{children}{overlay}</main>
+        <Backdrop />
+        {overlay && <ViewerLight />}
+        <div className="relative"><TopBar /></div>
+        <main className="relative min-h-0 flex-1"><div className={`h-full ${overlay ? "invisible" : ""}`}>{children}</div>{overlay}</main>
       </div>
     </div>
   );

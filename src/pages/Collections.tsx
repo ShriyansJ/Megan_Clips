@@ -6,6 +6,7 @@ import { act, go, refreshCollections, useStore } from "../lib/store";
 import { AskDialogs, type Ask } from "../ui/Actions";
 import { Confirm, Empty, NameDialog, PageHead } from "../ui/bits";
 import { thumbUrl } from "../ui/ClipCard";
+import { useClipScene } from "../ui/Scene";
 import { ClipPage } from "./Clips";
 
 export function Collections() {
@@ -41,9 +42,11 @@ export function CollectionPage({ id }: { id: number }) {
   const collection = useStore((s) => s.collections.find((c) => c.id === id)), byId = useStore((s) => s.byId);
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const clips = useMemo(() => (collection?.clips ?? []).map((c) => byId.get(c)).filter((x): x is Clip => !!x), [collection, byId]);
+  const front = clips.find((c) => c.cacheKey);
+  useClipScene(front);
   if (!collection) return <Empty title="This collection no longer exists" action={<button className="btn" onClick={() => go({ page: "collections" })}>Collections</button>} />;
   return <>
-    <ClipPage title={collection.name} clips={clips}
+    <ClipPage tall={!!front} title={collection.name} clips={clips}
       actions={<><button className="btn" onClick={() => setDialog("rename")}><Pencil size={14} />Rename</button><button className="btn btn-icon" aria-label="Delete collection" onClick={() => setDialog("delete")}><Trash2 size={15} /></button></>}
       empty={<Empty title="Nothing in here yet" action={<button className="btn" onClick={() => go({ page: "clips" })}>Browse clips</button>}>Right-click any clip and choose Add to collection.</Empty>} />
     {dialog === "rename" && <NameDialog title="Rename collection" label="Name" initial={collection.name} action="Rename" onClose={() => setDialog(null)} onSave={async (name) => { await act("save_collection", { id, name }); await refreshCollections(); }} />}

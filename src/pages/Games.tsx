@@ -2,18 +2,19 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Image, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { fileUrl, type Clip, type Game } from "../lib/api";
-import { ago, bytes, clock, plural } from "../lib/format";
+import { ago, bytes, plural } from "../lib/format";
 import { act, go, useGameStats, useStore, type GameStats } from "../lib/store";
-import { Confirm, Dialog, Dot, Empty, gameColour, MenuItem, PageHead, Popover, Switch } from "../ui/bits";
+import { Confirm, Dialog, Dot, Empty, gameColour, MenuItem, PageHead, Popover, Slit, Switch } from "../ui/bits";
 import { thumbUrl } from "../ui/ClipCard";
+import { useClipScene } from "../ui/Scene";
 import { ClipPage } from "./Clips";
 
 /** Chats and desktops are private: never put them on a cover or suggest them as games. */
 export const isDesktop = (c: Clip) => /discord|chrome|firefox|edge|opera|whatsapp|explorer/i.test(`${c.sourceTitle ?? ""} ${c.name}`);
 
-/** Your own cover if you set one, otherwise a real frame: favourites first, then the AI's surest match. */
+/** Your own cover if you set one, otherwise a real frame: favourites first, then your best rounds, then the AI's surest match. */
 function coverClip(clips: Clip[]) {
-  const score = (c: Clip) => (c.cacheKey ? 10 : 0) - (isDesktop(c) ? 20 : 0) + (c.favourite ? 2 : 0) + (c.gameSource === "manual" ? 1 : c.confidence ?? 0);
+  const score = (c: Clip) => (c.cacheKey ? 10 : 0) - (isDesktop(c) ? 20 : 0) + (c.favourite ? 2 : 0) + Math.min(5, c.best ?? 0) * 0.3 + (c.gameSource === "manual" ? 1 : c.confidence ?? 0);
   const best = clips.reduce<Clip | null>((b, c) => (!b || score(c) > score(b) ? c : b), null);
   return best && score(best) > 0 ? best : null;
 }
@@ -22,24 +23,24 @@ export function Cover({ stats, className = "" }: { stats: GameStats; className?:
   const cache = useStore((s) => s.info!.cacheDir);
   const clip = useMemo(() => coverClip(stats.clips), [stats.clips]);
   const src = stats.game?.coverPath ? fileUrl(stats.game.coverPath) : clip?.cacheKey ? thumbUrl(cache, clip.cacheKey) : null;
-  return src ? <img src={src} alt="" className={`size-full object-cover ${className}`} /> : <div className={`size-full ${className}`} style={{ background: `color-mix(in oklab, ${gameColour(stats.game)} 16%, #15141a)` }} />;
+  return src ? <img src={src} alt="" className={`size-full object-cover ${className}`} /> : <div className={`size-full ${className}`} style={{ background: `color-mix(in oklab, ${gameColour(stats.game)} 16%, #1c1414)` }} />;
 }
 
-function GameTile({ stats }: { stats: GameStats }) {
+/** The game with the most clips leads, at twice the size. */
+export function GameTile({ stats, lead = false }: { stats: GameStats; lead?: boolean }) {
   const { game, clips } = stats;
   return (
-    <button onClick={() => go({ page: "game", id: game?.id })} className="card group overflow-hidden text-left transition-colors hover:border-line-2">
-      <div className="relative aspect-[16/9] overflow-hidden">
-        <Cover stats={stats} className="transition-transform duration-500 ease-out group-hover:scale-[1.035]" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_top,rgb(12_11_15/.88),transparent_62%)]" />
-        <h2 className="absolute inset-x-4 bottom-3 font-display text-[17px] leading-tight font-medium tracking-[-0.01em]">{game?.name ?? "Unsorted"}</h2>
-      </div>
-      <dl className="num grid grid-cols-[1fr_1fr_1fr] gap-2 px-4 pt-3 pb-3.5 text-[12.5px]">
-        <div><dt className="text-faint">Clips</dt><dd className="font-medium">{clips.length.toLocaleString()}</dd></div>
-        <div><dt className="text-faint">Storage</dt><dd className="font-medium">{bytes(stats.size)}</dd></div>
-        <div><dt className="text-faint">Average</dt><dd className="font-medium">{clips.length ? clock(stats.duration / clips.length) : "–"}</dd></div>
-        <p className="col-span-3 truncate border-t border-line pt-2.5 text-muted">{stats.latest ? <>Latest {ago(stats.latest.recordedAt)}: {stats.latest.name}</> : "No clips yet"}</p>
-      </dl>
+    <button onClick={() => go({ page: "game", id: game?.id })}
+      className={`clip-media clip-edge group !rounded-2xl text-left ${lead ? "col-span-2 !aspect-[21/9] @3xl:row-span-2 @3xl:!aspect-auto" : ""}`}>
+      <Cover stats={stats} className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]" />
+      <span className="absolute inset-0 bg-[linear-gradient(to_top,rgb(16_11_11/.92),rgb(16_11_11/.2)_55%,transparent)]" />
+      <span className={`absolute inset-x-0 bottom-0 flex items-end gap-3 ${lead ? "p-6" : "p-4"}`}>
+        <Slit colour={gameColour(game)} height={lead ? 46 : 34} />
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-display leading-tight font-medium tracking-[-0.02em] ${lead ? "text-[clamp(22px,2.4vw,34px)]" : "text-[15px]"}`}>{game?.name ?? "Unsorted"}</span>
+          <span className="num mt-0.5 block truncate text-[13px] text-text/75">{plural(clips.length, "clip")}, {bytes(stats.size)}{lead && stats.latest && `, latest ${ago(stats.latest.recordedAt)}`}</span>
+        </span>
+      </span>
     </button>
   );
 }
@@ -62,14 +63,19 @@ export function useSuggestions() {
 export function GameLibrary() {
   const stats = useGameStats(), suggestions = useSuggestions();
   const [creating, setCreating] = useState<{ name: string; clips: number[] } | null>(null);
-  const shown = stats.filter((s) => s.clips.length > 0);
+  const shown = stats.filter((s) => s.game && s.clips.length > 0), unsorted = stats.find((s) => !s.game)?.clips.length ?? 0;
   const waiting = stats.filter((s) => s.game?.enabled && s.game.kind !== "other" && !s.clips.length);
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <PageHead title="Game Library" sub={plural(stats.filter((s) => s.clips.length && s.game && s.game.kind !== "other").length, "recognised game")}>
         <button className="btn" onClick={() => setCreating({ name: "", clips: [] })}><Plus size={15} />New game</button>
       </PageHead>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5 px-7 pb-8">{shown.map((s) => <GameTile key={s.game?.id ?? "none"} stats={s} />)}</div>
+      <div className="@container px-7 pb-9"><div className="grid grid-cols-2 gap-4 @3xl:grid-cols-3 @7xl:grid-cols-4">{shown.map((s, i) => <GameTile key={s.game?.id ?? "none"} stats={s} lead={i === 0 && shown.length > 2} />)}</div></div>
+      {unsorted > 0 && (
+        <div className="px-7 pb-9"><button onClick={() => go({ page: "game" })} className="card flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:border-line-2">
+          <span className="num flex-1"><span className="font-medium">{plural(unsorted, "clip")} unsorted</span><span className="ml-3 text-muted">The AI couldn't place {unsorted === 1 ? "it" : "them"} confidently.</span></span><span className="text-accent">Sort {unsorted === 1 ? "it" : "them"}</span>
+        </button></div>
+      )}
       {waiting.length > 0 && (
         <section className="px-7 pb-8">
           <h2 className="h-sec">Ready to recognise</h2>
@@ -109,7 +115,7 @@ export function GameDialog({ initial, game, onClose }: { initial?: { name: strin
     </>}>
       <label className="block text-muted">Name<input autoFocus maxLength={60} className="field mt-1.5 w-full" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && void save()} /></label>
       <p className="mt-4 mb-2 text-muted">Colour</p>
-      <div className="flex gap-2.5">{COLOURS.concat(COLOURS.includes(colour) ? [] : colour).map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={c === colour} onClick={() => setColour(c)} className={`size-7 rounded-full ring-offset-2 ring-offset-[#1b1922] ${c === colour ? "ring-2 ring-white" : "hover:opacity-80"}`} style={{ background: c }} />)}</div>
+      <div className="flex gap-2.5">{COLOURS.concat(COLOURS.includes(colour) ? [] : colour).map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={c === colour} onClick={() => setColour(c)} className={`size-7 rounded-full ring-offset-2 ring-offset-[#211717] ${c === colour ? "ring-2 ring-white" : "hover:opacity-80"}`} style={{ background: c }} />)}</div>
       {!game && <p className="mt-4 text-muted">{n ? `${plural(n, "clip")} will move here, and MEGAN will use them to recognise more.` : "MEGAN looks for this game by name straight away. It gets much better once you sort a few clips into it yourself."}</p>}
     </Dialog>
   );
@@ -118,6 +124,8 @@ export function GameDialog({ initial, game, onClose }: { initial?: { name: strin
 export function GamePage({ id }: { id: number | null }) {
   const stats = useGameStats().find((s) => (s.game?.id ?? null) === id);
   const [menu, setMenu] = useState<{ x: number; y: number; right: boolean } | null>(null), [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const front = useMemo(() => coverClip(stats?.clips ?? []), [stats?.clips]);
+  useClipScene(front, stats?.game?.coverPath);
   if (!stats) return <Empty title="This game no longer exists" action={<button className="btn" onClick={() => go({ page: "games" })}>Game Library</button>} />;
   const { game } = stats, name = game?.name ?? "Unsorted";
   const review = stats.clips.filter((c) => c.needsReview);
@@ -127,7 +135,7 @@ export function GamePage({ id }: { id: number | null }) {
     if (image) await act("set_game_cover", { id: game!.id, image, clipId: null }, "Cover updated");
   };
   return <>
-    <ClipPage title={name} clips={stats.clips} hideGame
+    <ClipPage tall={!!front || !!game?.coverPath} title={name} clips={stats.clips} hideGame
       empty={<Empty title={`No ${name} clips`}>{game ? "Clips land here when the AI recognises them, or when you move them yourself." : "Anything the AI can't place confidently waits here."}</Empty>}
       actions={<>
         {review.length > 0 && <button className="btn" onClick={() => go({ page: "ai" })}>Review {review.length.toLocaleString()} flagged</button>}
