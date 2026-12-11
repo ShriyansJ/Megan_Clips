@@ -1,0 +1,320 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, TriangleAlert, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { call, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus } from "../lib/api";
+import { bytes, clipLength as length } from "../lib/format";
+import { act, go, saveClipSettings as save, useStore } from "../lib/store";
+import { Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
+import { Name } from "../ui/Brand";
+import { ClipPage } from "./Clips";
+import { Group, Line } from "./Settings";
+
+const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300];
+const exeName = (path: string) => path.split("\\").at(-1)!.replace(/\.exe$/i, "");
+/** The four hotkeys MEGAN starts with. Alt+F10 is skipped because NVIDIA's overlay uses it. */
+const DEFAULT_BINDS: Bind[] = [{ keys: "Alt+F8", seconds: 15 }, { keys: "Alt+F9", seconds: 30 }, { keys: "Alt+F11", seconds: 60 }, { keys: "Alt+F12", seconds: 120 }];
+
+export const clippedName = (s: ClipStatus | null) => (s?.name && !s.exe ? "your screen" : s?.name ?? "it");
+export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.seconds));
+/** Each length once, shortest first, with the hotkey that saves it. */
+const lengths = (c: ClipSettings) => [...new Map([...c.binds].sort((a, b) => a.seconds - b.seconds).map((b) => [b.seconds, b])).values()];
+
+/** The same sum the recorder uses, so the estimate is the real ceiling. */
+const perSecond = (c: ClipSettings, w: number, h: number) => (c.quality * 1e6 * ((w * h * c.fps) / (1920 * 1080 * 60)) ** 0.75) / 8;
+const size = (c: ClipSettings, s: ClipStatus | null) => (s?.width ? [s.width, s.height] : c.height ? [Math.round((c.height * 16) / 9), c.height] : [1920, 1080]);
+const memory = (c: ClipSettings, s: ClipStatus | null) => { const [w, h] = size(c, s); return perSecond(c, w, h) * longest(c); };
+
+const KEYS: Record<string, string> = { Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backslash: "\\" };
+export const hotkeyLabel = (keys: string) => keys.split("+").map((k) => KEYS[k] ?? k.replace(/^(Key|Digit|Arrow)/, "").replace(/^Numpad/, "Num ")).join(" + ");
+
+/** Polled once a second while a Clipping page is open. */
+function useClippingInfo() {
+  const [info, setInfo] = useState<ClippingInfo | null>(null);
+  const load = () => void call<ClippingInfo>("clipping_info").then(setInfo).catch(console.error);
+  useEffect(() => { load(); const t = setInterval(load, 1000); return () => clearInterval(t); }, []);
+  return [info, load] as const;
+}
+
+// ---------------------------------------------------------------- the recorder
+
+/** What is being recorded right now, refreshed about once a second while you look at it. */
+function Preview({ live }: { live: boolean }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!live) { setSrc(null); return; }
+    let url: string | null = null, gone = false;
+    const load = async () => {
+      const data = await call<ArrayBuffer>("clipping_preview").catch(() => null);
+      if (gone || !data?.byteLength) return;
+      const next = URL.createObjectURL(new Blob([data], { type: "image/jpeg" }));
+      setSrc(next);
+      if (url) URL.revokeObjectURL(url);
+      url = next;
+    };
+    void load();
+    const t = setInterval(() => void load(), 800);
+    return () => { gone = true; clearInterval(t); if (url) URL.revokeObjectURL(url); };
+  }, [live]);
+  return src ? <img src={src} alt="What is being clipped now" className="size-full object-contain" /> : null;
+}
+
+function Now({ info }: { info: ClippingInfo | null }) {
+  const clip = useStore((s) => s.info!.settings.clip), ffmpeg = useStore((s) => s.info!.ffmpeg), status = useStore((s) => s.clipping);
+  const state = status?.state ?? "off", live = state === "clipping", most = longest(clip);
+  const waiting = clip.mode === "app" ? `Waiting for ${status?.name ?? "your app"}` : clip.mode === "screen" ? "Waiting for a screen" : "Waiting for a game";
+  const title = { off: "Clipping is off", waiting, starting: `Starting on ${clippedName(status)}`, clipping: `Clipping ${clippedName(status)}`, problem: `Can't clip ${clippedName(status)}` }[state];
+  const text: ReactNode = {
+    off: <>Turn it on and <Name /> keeps the last {length(most)} ready. When something good happens, press one of your hotkeys and the clip goes straight into your library.</>,
+    waiting: clip.mode === "app" && !clip.app ? "Choose an app below." : "It starts by itself as soon as it's open, and uses nothing until then.",
+    starting: "This takes a second.",
+    clipping: <span className="num">{status?.width} × {status?.height} at {clip.fps} fps. {info && info.held > 0 && <>{length(Math.min(Math.round(info.held), most))} of {length(most)} ready, using {bytes(info.bytes)} of memory.</>}</span>,
+    problem: status?.message ?? "Trying again in a few seconds.",
+  }[state];
+  return (
+    <section className="grid items-center gap-x-9 gap-y-5 pb-9 min-[1080px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="clip-media clip-edge grid place-items-center !bg-black/35">
+        {!live && <Scissors size={44} strokeWidth={1.2} className="col-start-1 row-start-1 text-faint" />}
+        <div className="absolute inset-0"><Preview live={live} /></div>
+      </div>
+      <div className="min-w-0">
+        <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">{live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_rgb(214_31_76/.6)]" />}<span className="line-clamp-2 min-w-0">{title}</span></p>
+        <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{text}</p>
+        {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} />{t}. Trying again.</p>)}
+        {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />Clips can't be saved without FFmpeg. Set it up in Settings.</p>}
+        {clip.on ? <>
+          <p className="mt-5 mb-2 text-faint">Save the last</p>
+          <div className="flex flex-wrap gap-2">
+            {lengths(clip).map((b) => (
+              <button key={b.seconds} className="btn btn-primary !h-10 !px-4" disabled={!live} title={b.keys ? `Or press ${hotkeyLabel(b.keys)}` : undefined} onClick={() => void act("save_clip", { seconds: b.seconds })}>
+                <Scissors size={15} />{length(b.seconds)}
+              </button>
+            ))}
+            <button className="btn !h-10" onClick={() => void save({ on: false })}>Turn off</button>
+          </div>
+        </> : <div className="mt-5"><button className="btn btn-primary !h-10 !px-5" onClick={() => void save({ on: true })}><Scissors size={16} />Turn on clipping</button></div>}
+      </div>
+    </section>
+  );
+}
+
+/** Your hotkeys at a glance, with a way to change them. */
+function KeyStrip({ clip, status }: { clip: ClipSettings; status: ClipStatus | null }) {
+  return (
+    <Group title="Hotkeys">
+      <ul className="grid grid-cols-2 gap-2 min-[1180px]:grid-cols-4">
+        {clip.binds.map((b, i) => (
+          <li key={i} className="rounded-xl border border-line bg-white/[0.03] px-3.5 py-3">
+            <p className={`font-medium ${b.keys ? "" : "text-faint"}`}>{b.keys ? hotkeyLabel(b.keys) : "No keys"}</p>
+            <p className="text-muted">{status?.hotkeyTrouble?.[i] ? <span className="text-warn">Keys in use elsewhere</span> : `Saves ${length(b.seconds)}`}</p>
+          </li>
+        ))}
+      </ul>
+      <button className="btn mt-3" onClick={() => go({ page: "clip-keys" })}>Change hotkeys</button>
+    </Group>
+  );
+}
+
+const MODES = [
+  { mode: "game", icon: Gamepad2, title: "Games", text: "Finds the game you're playing by itself" },
+  { mode: "app", icon: AppWindow, title: "One app", text: "Only the app you choose" },
+  { mode: "screen", icon: Monitor, title: "A whole screen", text: "Everything on it, including messages" },
+] as const;
+
+const Choice = ({ on, onPick, title, text }: { on: boolean; onPick: () => void; title: string; text?: string }) => (
+  <button role="radio" aria-checked={on} onClick={onPick} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/5 ${on ? "bg-accent-soft" : ""}`}>
+    <span className={`grid size-4 shrink-0 place-items-center rounded-full border ${on ? "border-accent" : "border-line-2"}`}>{on && <span className="size-2 rounded-full bg-accent" />}</span>
+    <span className="min-w-0 flex-1 truncate font-medium">{title}</span>{text && <span className="shrink-0 text-faint">{text}</span>}
+  </button>
+);
+
+function Games({ clip, choices }: { clip: ClipSettings; choices: ClipChoices }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const games = choices.apps.filter((a) => a.game), others = choices.apps.filter((a) => !a.game);
+  const without = (l: string[], exe: string) => l.filter((x) => x.toLowerCase() !== exe.toLowerCase());
+  return (
+    <>
+      <p className="text-muted">Any game Windows recognises is picked up, whichever store it's from. If two are open, the one you're looking at is used.</p>
+      {games.length > 0 && <ul className="mt-3 divide-y divide-line">{games.map((a) => (
+        <li key={a.exe} className="flex items-center gap-3 py-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{a.title}</p><p className="truncate text-faint" title={a.exe}>{exeName(a.exe)}</p></div>
+          <button className="btn btn-ghost" onClick={() => void save({ always: without(clip.always, a.exe), never: [...without(clip.never, a.exe), a.exe] })}>Not a game</button></li>
+      ))}</ul>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button className="btn" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 6 }); }}><Plus size={15} />Add a game it missed</button>
+        {clip.never.map((exe) => <button key={exe} className="btn btn-ghost" title={`${exe}\nClick to clip it again`} onClick={() => void save({ never: without(clip.never, exe) })}>Ignoring {exeName(exe)}<X size={13} /></button>)}
+      </div>
+      {at && <Popover at={at} onClose={() => setAt(null)} className="w-80">
+        {others.length === 0 && <p className="p-2.5 text-muted">Open the game first, then choose it here.</p>}
+        {others.map((a) => <MenuItem key={a.exe} hint={exeName(a.exe)} onClick={() => { setAt(null); void save({ never: without(clip.never, a.exe), always: [...without(clip.always, a.exe), a.exe] }); }}>{a.title}</MenuItem>)}
+      </Popover>}
+    </>
+  );
+}
+
+function Source({ clip }: { clip: ClipSettings }) {
+  const [choices, setChoices] = useState<ClipChoices | null>(null);
+  useEffect(() => {
+    const load = () => void call<ClipChoices>("clipping_choices").then(setChoices).catch(console.error);
+    load();
+    const t = setInterval(load, 2500);
+    return () => clearInterval(t);
+  }, [clip.always, clip.never]);
+  const closed = clip.app && !choices?.apps.some((a) => a.exe.toLowerCase() === clip.app!.toLowerCase());
+  return (
+    <Group title="What to clip">
+      <div role="radiogroup" aria-label="What to clip" className="grid grid-cols-3 gap-2.5">
+        {MODES.map(({ mode, icon: Icon, title, text }) => (
+          <button key={mode} role="radio" aria-checked={clip.mode === mode} onClick={() => void save({ mode })}
+            className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${clip.mode === mode ? "border-accent/50 bg-accent-soft" : "border-line bg-white/[0.03] hover:border-line-2 hover:bg-white/5"}`}>
+            <Icon size={19} strokeWidth={1.7} className={clip.mode === mode ? "text-accent" : "text-muted"} /><p className="mt-2.5 font-medium">{title}</p><p className="text-muted">{text}</p>
+          </button>
+        ))}
+      </div>
+      {choices && <div className="mt-4">
+        {clip.mode === "game" && <Games clip={clip} choices={choices} />}
+        {clip.mode === "app" && <div role="radiogroup" aria-label="App" className="max-h-72 overflow-y-auto">
+          {closed && <Choice on title={clip.appTitle ?? exeName(clip.app!)} text="Not open" onPick={() => {}} />}
+          {choices.apps.map((a) => <Choice key={a.exe} on={clip.app?.toLowerCase() === a.exe.toLowerCase()} title={a.title} text={exeName(a.exe)} onPick={() => void save({ app: a.exe, appTitle: a.title })} />)}
+          {choices.apps.length === 0 && !closed && <p className="text-muted">Open the app you want to clip and it appears here.</p>}
+        </div>}
+        {clip.mode === "screen" && <div role="radiogroup" aria-label="Screen">
+          {choices.screens.map((m, i) => <Choice key={m.id} on={choices.screens.some((x) => x.id === clip.screen) ? clip.screen === m.id : m.primary} title={`Screen ${i + 1}${m.primary ? " (main)" : ""}`} text={`${m.width} × ${m.height}`} onPick={() => void save({ screen: m.id })} />)}
+        </div>}
+      </div>}
+    </Group>
+  );
+}
+
+export function Clipping() {
+  const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
+  const [info] = useClippingInfo();
+  if (!clip) return <Empty title="Clipping isn't available" />;
+  return (
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <PageHead title="Recorder" />
+      <div className="max-w-[980px] px-7 pb-16">
+        <Now info={info} />
+        <div className="border-t border-line pt-7"><KeyStrip clip={clip} status={status} /></div>
+        <Source clip={clip} />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- hotkeys
+
+/** Listens for a key combination. Refuses plain letters, which you'd lose for typing, and keys another length already has. */
+function KeyButton({ value, others, onPick, onHint }: { value: string; others: string[]; onPick: (keys: string) => void; onHint: (hint: string | null) => void }) {
+  const [listening, setListening] = useState(false);
+  useEffect(() => {
+    if (!listening) return;
+    const key = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") { onHint(null); return setListening(false); }
+      if (["Control", "Alt", "Shift", "Meta", "AltGraph"].includes(e.key)) return;
+      const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
+      if (!mods.length && /^(Key|Digit|Space|Enter|Tab|Backspace|Arrow)/.test(e.code)) return onHint("Add Ctrl, Alt or Shift, or use a function key.");
+      const keys = [...mods, e.code].join("+");
+      if (others.includes(keys)) return onHint(`${hotkeyLabel(keys)} already saves a different length. Try other keys.`);
+      setListening(false);
+      onHint(null);
+      onPick(keys);
+    };
+    const stop = () => setListening(false);
+    addEventListener("keydown", key, true);
+    addEventListener("blur", stop);
+    return () => { removeEventListener("keydown", key, true); removeEventListener("blur", stop); };
+  }, [listening, others]);
+  return (
+    <button className={`btn min-w-36 justify-center ${value || listening ? "" : "text-faint"}`} aria-pressed={listening} onClick={() => { onHint(listening ? null : "Press the keys you want, or Esc to cancel."); setListening(!listening); }}>
+      {listening ? "Press keys…" : value ? hotkeyLabel(value) : "Choose keys"}
+    </button>
+  );
+}
+
+function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: string | null }) {
+  const [hint, setHint] = useState<string | null>(null);
+  const bind = clip.binds[i];
+  const others = useMemo(() => clip.binds.filter((_, j) => j !== i).map((b) => b.keys).filter(Boolean), [clip.binds, i]);
+  const change = (p: Partial<Bind>) => void save({ binds: clip.binds.map((b, j) => (j === i ? { ...b, ...p } : b)) });
+  return (
+    <li className="py-3.5 first:pt-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="num grid size-7 shrink-0 place-items-center rounded-md bg-white/5 text-muted">{i + 1}</span>
+        <KeyButton value={bind.keys} others={others} onPick={(keys) => change({ keys })} onHint={setHint} />
+        <span className="text-muted">saves the last</span>
+        <Select label={`Length for hotkey ${i + 1}`} value={bind.seconds} options={[...new Set([...LENGTHS, bind.seconds])].sort((a, b) => a - b).map((value) => ({ value, label: length(value) }))} onChange={(seconds) => change({ seconds })} className="w-36" />
+        {bind.keys && <button className="btn btn-ghost btn-icon ml-auto" aria-label={`Remove the keys for hotkey ${i + 1}`} title="Remove these keys" onClick={() => change({ keys: "" })}><X size={15} /></button>}
+      </div>
+      {(hint || trouble || !bind.keys) && <p className={`mt-1.5 pl-10 ${trouble && !hint ? "text-warn" : "text-muted"}`}>{hint ?? trouble ?? "No keys, so this length can only be saved from the Recorder page or the icon by the clock."}</p>}
+    </li>
+  );
+}
+
+export function ClipKeys() {
+  const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
+  if (!clip) return <Empty title="Clipping isn't available" />;
+  const usual = JSON.stringify(clip.binds) === JSON.stringify(DEFAULT_BINDS);
+  return (
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <PageHead title="Hotkeys" sub="Four hotkeys, each saving a different length" />
+      <div className="max-w-[980px] px-7 pb-16">
+        <Group title="Your hotkeys">
+          <ul className="divide-y divide-line">{clip.binds.map((_, i) => <KeyRow key={i} clip={clip} i={i} trouble={status?.hotkeyTrouble?.[i] ?? null} />)}</ul>
+          <p className="mt-4 text-muted">They work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
+        </Group>
+        <Group title="Memory">
+          <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. That uses up to {bytes(memory(clip, status))} of memory while you play. A shorter longest length uses less.</p>
+          {!usual && <button className="btn mt-4" onClick={() => void save({ binds: DEFAULT_BINDS })}><RotateCcw size={15} />Go back to the usual hotkeys</button>}
+        </Group>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- saved clips
+
+const inside = (path: string, folder: string) => path.toLowerCase().startsWith(folder.toLowerCase().replace(/\\?$/, "\\"));
+
+export function SavedClips() {
+  const all = useStore((s) => s.clips);
+  const [info] = useClippingInfo();
+  const folder = info?.folder;
+  const clips = useMemo(() => (folder ? all.filter((c) => inside(c.path, folder)) : []), [all, folder]);
+  if (!info) return null;
+  return <ClipPage title="Saved Clips" clips={clips} empty={
+    <Empty title="No clips saved yet" action={<button className="btn" onClick={() => go({ page: "clipping" })}>Go to the recorder</button>}>Clips you save with your hotkeys appear here, newest first.</Empty>
+  } />;
+}
+
+// ---------------------------------------------------------------- settings
+
+export function ClipSettingsPage() {
+  const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
+  const [info, load] = useClippingInfo();
+  if (!clip) return <Empty title="Clipping isn't available" />;
+  const [w, h] = size(clip, status);
+  const pickFolder = async () => { const folder = await open({ directory: true, title: "Choose where clips are saved", defaultPath: info?.folder }); if (folder) { await save({ folder }); load(); } };
+  return (
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <PageHead title="Clip Settings" />
+      <div className="max-w-[980px] px-7 pb-16">
+        <Group title="Video">
+          <Line label="Quality" hint={`About ${bytes(perSecond(clip, w, h) * 60)} for a minute of video, and up to ${bytes(memory(clip, status))} of memory for your longest hotkey.`}><Select label="Quality" value={clip.quality} options={[{ value: 10, label: "Smaller files" }, { value: 20, label: "Standard" }, { value: 40, label: "High" }]} onChange={(quality) => void save({ quality })} className="w-36" /></Line>
+          <Line label="Size" hint="Games smaller than this keep their own size."><Select label="Size" value={clip.height} options={[{ value: 0, label: "Same as the game" }, { value: 1440, label: "1440p" }, { value: 1080, label: "1080p" }, { value: 720, label: "720p" }]} onChange={(height) => void save({ height })} className="w-44" /></Line>
+          <Line label="Frame rate"><Select label="Frame rate" value={clip.fps} options={[30, 60, 120].map((value) => ({ value, label: `${value} fps` }))} onChange={(fps) => void save({ fps })} className="w-24" /></Line>
+          <Line label="Save to" hint={<span className="selectable break-all">{info?.folder}</span>}><button className="btn" onClick={() => void pickFolder()}>Choose folder…</button></Line>
+        </Group>
+        <Group title="Sound">
+          <Line label="Record" hint={clip.sound === "app" ? (clip.mode === "screen" ? "A screen has no sound of its own, so this records everything." : "Just the game or app, without voice chat or music.") : clip.sound === "everything" ? "The game, your friends in voice chat, music and anything else playing." : "Clips will be silent unless your microphone is on."}><Select label="Record" value={clip.sound} options={[{ value: "everything", label: "Everything I hear" }, { value: "app", label: "Only the game or app" }, { value: "none", label: "No sound" }]} onChange={(sound) => void save({ sound })} className="w-48" /></Line>
+          <Line label="My microphone" hint="Adds your own voice, from Windows' default microphone."><Switch label="My microphone" on={clip.mic} onChange={(mic) => void save({ mic })} /></Line>
+          <Line label="Sound when a clip is saved" hint="Only you hear it. It's never in the clip."><Switch label="Sound when a clip is saved" on={clip.chime} onChange={(chime) => void save({ chime })} /></Line>
+        </Group>
+        <Group title="While you play">
+          <Line label="Keep clipping when the window is closed" hint={<><Name /> moves to the icons by the clock and frees most of its memory. Right-click it there to save a clip or quit.</>}><Switch label="Keep clipping when the window is closed" on={clip.keepRunning} onChange={(keepRunning) => void save({ keepRunning })} /></Line>
+          <Line label="Start with Windows" hint="Opens quietly by the clock, ready for your first game."><Switch label="Start with Windows" on={!!info?.startsWithWindows} onChange={(on) => void act("set_start_with_windows", { on }).then(load)} /></Line>
+        </Group>
+      </div>
+    </div>
+  );
+}

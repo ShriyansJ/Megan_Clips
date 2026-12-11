@@ -49,6 +49,14 @@ pub fn square(img: DynamicImage, crop: Crop) -> RgbaImage {
     out
 }
 
+/// For a window that has just been made. The built-in picture needs nothing doing.
+pub fn apply(core: &Core) {
+    apply_name(core);
+    if core.settings().logo_image.is_some() {
+        apply_picture(core);
+    }
+}
+
 pub fn apply_name(core: &Core) {
     if let Some(w) = core.app.get_webview_window("main") {
         let _ = w.set_title(&core.settings().app_name);
@@ -57,11 +65,23 @@ pub fn apply_name(core: &Core) {
 
 /// Shows the chosen picture on the taskbar. One that has gone missing falls back to the built-in picture.
 pub fn apply_picture(core: &Core) {
-    let own = core.settings().logo_image.and_then(|p| read_image(&p).inspect_err(|e| tracing::warn!("app picture: {e:#}")).ok());
-    let shown = own.map_or_else(|| image::load_from_memory(DEFAULT_PICTURE).context("built-in picture"), Ok).and_then(|img| set_window_icon(core, &img));
-    if let Err(e) = shown {
+    crate::tray::refresh(core, &crate::recorder::status(core));
+    if core.app.get_webview_window("main").is_none() {
+        return;
+    }
+    if let Err(e) = picture(core).and_then(|img| set_window_icon(core, &img)) {
         tracing::warn!("the taskbar picture was not changed: {e:#}");
     }
+}
+
+fn picture(core: &Core) -> Result<DynamicImage> {
+    let own = core.settings().logo_image.and_then(|p| read_image(&p).inspect_err(|e| tracing::warn!("app picture: {e:#}")).ok());
+    own.map_or_else(|| image::load_from_memory(DEFAULT_PICTURE).context("built-in picture"), Ok)
+}
+
+pub fn tray_icon(core: &Core) -> Option<tauri::image::Image<'static>> {
+    let img = picture(core).ok()?.resize_exact(32, 32, FilterType::Lanczos3).to_rgba8();
+    Some(tauri::image::Image::new_owned(img.into_raw(), 32, 32))
 }
 
 /// Tauri only sets the small icon, and the taskbar uses the big one, so this sets both.

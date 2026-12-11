@@ -23,7 +23,7 @@ pub struct Tools {
     pub version: String,
 }
 
-fn command(exe: &Path) -> Command {
+pub fn command(exe: &Path) -> Command {
     let mut c = Command::new(exe);
     #[cfg(windows)]
     {
@@ -69,7 +69,7 @@ pub fn find_tools(configured: Option<&str>) -> Option<Tools> {
 }
 
 /// Runs to completion with a deadline so one broken file cannot hang a worker forever.
-fn run(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
+pub fn run(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("could not start FFmpeg")?;
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
@@ -170,7 +170,7 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<Probe> {
         bitrate: num(&v["format"]["bit_rate"]).map(|b| b as i64),
         container: v["format"]["format_long_name"].as_str().unwrap_or("").into(),
         source_title: tag("title"),
-        recorder: tag("artist").filter(|a| a.contains("DVR")),
+        recorder: tag("artist").filter(|a| a.contains("DVR") || a == crate::recorder::RECORDER),
         recorded_at: tag("creation_time")
             .and_then(|t| chrono::DateTime::parse_from_rfc3339(&t).ok())
             .map(|t| t.timestamp_millis())

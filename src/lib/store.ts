@@ -1,17 +1,17 @@
 import { listen } from "@tauri-apps/api/event";
 import { useMemo } from "react";
 import { create } from "zustand";
-import { call, type AppInfo, type Clip, type Collection, type Game, type QueueInfo, type Settings } from "./api";
-import { bestLabel } from "./format";
+import { call, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
+import { bestLabel, clipLength } from "./format";
 
 export type Page =
-  | "overview" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "search" | "similar"
+  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
 export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";
 export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5" };
 export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any" };
-export type Toast = { id: number; text: string; tone: "ok" | "bad" };
+export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
 type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean };
@@ -31,12 +31,13 @@ type State = {
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
   scene: Scene | null;
+  clipping: ClipStatus | null;
 };
 
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [], scene: null,
+  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [], scene: null, clipping: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -93,7 +94,9 @@ export async function start() {
     await listen("queue", queue);
     await listen("library", library);
     await listen<number[]>("clips", (e) => void patch(e.payload).catch(console.error));
-    await Promise.all([refreshInfo(), reload(), refreshQueue()]);
+    await listen<ClipStatus>("recorder", (e) => set({ clipping: e.payload }));
+    await listen<SavedClip>("clip-saved", (e) => saved(e.payload));
+    await Promise.all([refreshInfo(), reload(), refreshQueue(), call<ClippingInfo>("clipping_info").then((i) => set({ clipping: i.status }))]);
     set({ ready: true });
   } catch (e) {
     set({ fatal: String(e) });
@@ -103,10 +106,20 @@ export async function start() {
 // ---------------------------------------------------------------- actions
 
 let toastId = 0;
-export function toast(text: string, tone: Toast["tone"] = "ok") {
+/** Tells you about a clip you just saved. Clicking it opens the clip, once the library has it. */
+function saved(s: SavedClip) {
+  if (!s.path) return toast(s.error ?? "The clip could not be saved", "bad");
+  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`}`, "ok", () => {
+    const clip = get().clips.find((c) => c.path.toLowerCase() === s.path!.toLowerCase());
+    go({ page: "clip-saved" });
+    if (clip) openViewer(clip.id, [clip.id]);
+  });
+}
+
+export function toast(text: string, tone: Toast["tone"] = "ok", open?: () => void) {
   const id = ++toastId;
-  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }));
-  setTimeout(() => dismiss(id), tone === "bad" ? 7000 : 3200);
+  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone, open }] }));
+  setTimeout(() => dismiss(id), tone === "bad" || open ? 7000 : 3200);
 }
 export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 
@@ -174,6 +187,7 @@ export async function saveSettings(p: Partial<Settings>) {
   await act("save_settings", { settings });
   await refreshInfo();
 }
+export const saveClipSettings = async (p: Partial<ClipSettings>) => { const info = get().info; if (info) await saveSettings({ clip: { ...info.settings.clip, ...p } }); };
 export async function setFavourite(ids: number[], on: boolean) {
   await act("set_favourite", { ids, on });
 }

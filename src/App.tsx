@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { start, useStore, type Route } from "./lib/store";
 import { AiProcessing, ImportQueue } from "./pages/Processing";
+import { ClipKeys, Clipping, ClipSettingsPage, SavedClips } from "./pages/Clipping";
 import { Clips, Favourites, Recent, Similar, Search, Timeline } from "./pages/Clips";
 import { Collections, CollectionPage } from "./pages/Collections";
 import { GameLibrary, GamePage } from "./pages/Games";
@@ -16,9 +17,15 @@ import { DEFAULT_NAME } from "./ui/Brand";
 import { Shell, Toasts, WindowControls } from "./ui/Shell";
 import { Viewer } from "./ui/Viewer";
 
+const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "clip-settings"]);
+
 function Page({ route }: { route: Route }) {
   switch (route.page) {
     case "overview": return <Overview />;
+    case "clipping": return <Clipping />;
+    case "clip-keys": return <ClipKeys />;
+    case "clip-saved": return <SavedClips />;
+    case "clip-settings": return <ClipSettingsPage />;
     case "clips": return <Clips />;
     case "games": return <GameLibrary />;
     case "game": return <GamePage id={route.id ?? null} />;
@@ -58,7 +65,7 @@ export function App() {
     );
   }
   return <>
-    {welcome && route.page !== "settings" ? <Welcome /> : <Shell overlay={viewing && <Viewer />}><Page key={`${route.page}:${route.id}`} route={route} /></Shell>}
+    {welcome && route.page !== "settings" && !CLIPPING.has(route.page) ? <Welcome /> : <Shell overlay={viewing && <Viewer />}><Page key={`${route.page}:${route.id}`} route={route} /></Shell>}
     <ContextMenu />
     <Toasts />
   </>;

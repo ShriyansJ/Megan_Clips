@@ -1,0 +1,219 @@
+//! The last stretch of picture and sound, kept in memory until you ask for a clip of it.
+use crate::media::{self, Tools};
+use anyhow::{bail, Context, Result};
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Arc;
+
+/// Windows' clock in its usual unit, 100 nanoseconds. Picture and sound are both placed on it, which is what keeps them together.
+pub const SECOND: i64 = 10_000_000;
+pub const RATE: i64 = 48_000;
+/// Written into every clip, and how the library knows its title names a window.
+pub const RECORDER: &str = "MEGAN";
+
+pub struct Frame {
+    /// Position in a steady stream of `fps` frames a second since `Buffer::start`.
+    pub n: i64,
+    pub key: bool,
+    pub data: Vec<u8>,
+}
+
+/// One source of stereo sound. Silence is simply a gap between packets.
+#[derive(Default)]
+struct Track {
+    packets: VecDeque<(i64, Arc<Vec<i16>>)>,
+    next: i64,
+}
+
+pub struct Buffer {
+    pub start: i64,
+    pub fps: i64,
+    pub seconds: i64,
+    /// Decoder setup, needed in front of the first frame of every clip.
+    pub header: Vec<u8>,
+    frames: VecDeque<Arc<Frame>>,
+    tracks: [Track; 2],
+}
+
+pub struct Clip {
+    pub began: i64,
+    fps: i64,
+    header: Vec<u8>,
+    frames: Vec<Arc<Frame>>,
+    sound: Vec<Vec<(i64, Arc<Vec<i16>>)>>,
+    first_sample: i64,
+}
+
+impl Buffer {
+    pub fn new(start: i64, fps: i64, seconds: i64) -> Self {
+        Self { start, fps, seconds, header: Vec::new(), frames: VecDeque::new(), tracks: Default::default() }
+    }
+
+    fn sample_at(&self, n: i64) -> i64 {
+        n * RATE / self.fps
+    }
+
+    pub fn push_frame(&mut self, frame: Frame) {
+        let (key, oldest) = (frame.key, frame.n - self.seconds * self.fps);
+        self.frames.push_back(Arc::new(frame));
+        if !key {
+            return;
+        }
+        // A clip can only begin on a key frame, so drop up to the last one that is already old enough.
+        if let Some(cut) = self.frames.iter().rposition(|f| f.key && f.n <= oldest) {
+            self.frames.drain(..cut);
+        }
+        let from = self.frames.front().map_or(0, |f| self.sample_at(f.n));
+        for t in &mut self.tracks {
+            while t.packets.front().is_some_and(|(at, s)| at + s.len() as i64 / 2 <= from) {
+                t.packets.pop_front();
+            }
+        }
+    }
+
+    /// Adds interleaved stereo captured at `time`. Timestamps wobble by a few milliseconds, so packets that nearly touch are joined
+    /// exactly, and only a real gap or a drifting clock moves the position.
+    pub fn push_sound(&mut self, track: usize, time: i64, samples: Vec<i16>) {
+        let at = (time - self.start) * (RATE / 1000) / (SECOND / 1000);
+        let t = &mut self.tracks[track];
+        let at = if (at - t.next).abs() < RATE / 33 { t.next } else { at.max(t.next) };
+        t.next = at + samples.len() as i64 / 2;
+        if at >= 0 {
+            t.packets.push_back((at, Arc::new(samples)));
+        }
+    }
+
+    pub fn held(&self) -> f64 {
+        match (self.frames.front(), self.frames.back()) {
+            (Some(a), Some(b)) => (b.n - a.n + 1) as f64 / self.fps as f64,
+            _ => 0.0,
+        }
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.frames.iter().map(|f| f.data.len()).sum::<usize>()
+            + self.tracks.iter().flat_map(|t| &t.packets).map(|(_, s)| s.len() * 2).sum::<usize>()
+    }
+
+    /// Everything from the key frame at least `seconds` ago. Cheap: the pictures and sound are shared, not copied.
+    pub fn take(&self, seconds: i64) -> Option<Clip> {
+        let last = self.frames.back()?.n;
+        let keys = || self.frames.iter().enumerate().filter(|(_, f)| f.key);
+        let from = keys().filter(|(_, f)| f.n <= last + 1 - seconds.min(self.seconds) * self.fps).last().or_else(|| keys().next())?.0;
+        let frames: Vec<_> = self.frames.iter().skip(from).cloned().collect();
+        Some(Clip {
+            began: self.start + frames[0].n * SECOND / self.fps,
+            first_sample: self.sample_at(frames[0].n),
+            fps: self.fps,
+            header: self.header.clone(),
+            sound: self.tracks.iter().filter(|t| !t.packets.is_empty()).map(|t| t.packets.iter().cloned().collect()).collect(),
+            frames,
+        })
+    }
+}
+
+impl Clip {
+    pub fn seconds(&self) -> f64 {
+        self.frames.len() as f64 / self.fps as f64
+    }
+
+    fn picture(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.frames.iter().map(|f| f.data.len()).sum::<usize>() + self.header.len());
+        out.extend_from_slice(&self.header);
+        self.frames.iter().for_each(|f| out.extend_from_slice(&f.data));
+        out
+    }
+
+    /// Every source mixed into one stereo track that is exactly as long as the picture.
+    fn mix(&self) -> Vec<i16> {
+        let len = (self.frames.len() as i64 * RATE / self.fps * 2) as usize;
+        let mut out = vec![0i16; len];
+        for (at, samples) in self.sound.iter().flatten() {
+            let offset = (at - self.first_sample) * 2;
+            let (skip, to) = ((-offset).max(0) as usize, offset.max(0) as usize);
+            for (o, s) in out.iter_mut().skip(to).zip(samples.iter().skip(skip)) {
+                *o = o.saturating_add(*s);
+            }
+        }
+        out
+    }
+
+    /// Writes the clip as an MP4. The picture is copied as it was recorded, so this is quick and loses nothing.
+    pub fn save(&self, tools: &Tools, scratch: &Path, dest: &Path, title: &str, window: bool, began: chrono::DateTime<chrono::Utc>) -> Result<()> {
+        if self.frames.is_empty() {
+            bail!("nothing has been recorded yet");
+        }
+        std::fs::create_dir_all(scratch)?;
+        let (video, sound) = (scratch.join("picture.h264"), scratch.join("sound.pcm"));
+        let part = dest.with_extension("part.mp4");
+        let result = (|| {
+            std::fs::write(&video, self.picture()).context("there was no room to write the clip")?;
+            let mut c = media::command(&tools.ffmpeg);
+            c.args(["-v", "error", "-nostdin", "-y", "-framerate", &self.fps.to_string(), "-f", "h264", "-i"]).arg(&video);
+            if !self.sound.is_empty() {
+                std::fs::write(&sound, self.mix().iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>())?;
+                c.args(["-f", "s16le", "-ar", &RATE.to_string(), "-ac", "2", "-i"]).arg(&sound);
+                c.args(["-c:a", "aac", "-b:a", "192k"]);
+            }
+            // Say which colours these are, so every player shows them as they were on screen.
+            c.args(["-c:v", "copy", "-bsf:v", "h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]);
+            c.args(["-movflags", "+faststart", "-metadata", &format!("creation_time={}", began.format("%Y-%m-%dT%H:%M:%S%.3fZ"))]);
+            if window {
+                c.args(["-metadata", &format!("title={title}"), "-metadata", &format!("artist={RECORDER}")]);
+            }
+            c.arg(&part);
+            media::run(c, std::time::Duration::from_secs(120)).context("the clip could not be written")?;
+            std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder")
+        })();
+        let _ = std::fs::remove_file(&video);
+        let _ = std::fs::remove_file(&sound);
+        if result.is_err() {
+            let _ = std::fs::remove_file(&part); // only ever our own unfinished file
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filled(seconds: i64, recorded: i64) -> Buffer {
+        let mut b = Buffer::new(0, 60, seconds);
+        (0..recorded * 60).for_each(|n| b.push_frame(Frame { n, key: n % 60 == 0, data: vec![0; 10] }));
+        b
+    }
+
+    #[test]
+    fn keeps_the_last_seconds_and_starts_on_a_key_frame() {
+        let b = filled(5, 60);
+        assert!((5.0..=7.0).contains(&b.held()), "{}", b.held());
+        let c = b.take(5).unwrap();
+        assert!(c.frames[0].key && (5.0..6.0).contains(&c.seconds()));
+        assert_eq!(filled(30, 4).take(30).unwrap().seconds(), 4.0); // asked for more than there is
+        assert!(Buffer::new(0, 60, 5).take(5).is_none());
+    }
+
+    #[test]
+    fn each_hotkey_takes_its_own_length_from_the_same_recording() {
+        let b = filled(120, 200);
+        for (asked, from) in [(15, 15.0), (30, 30.0), (60, 60.0), (120, 120.0), (300, 120.0)] {
+            let c = b.take(asked).unwrap();
+            assert!(c.frames[0].key && (from..from + 1.0).contains(&c.seconds()), "{asked}: {}", c.seconds());
+        }
+    }
+
+    #[test]
+    fn sound_lands_where_it_was_heard() {
+        let mut b = filled(5, 3);
+        let ms = SECOND / 1000;
+        b.push_sound(0, 1000 * ms, vec![100; 960]); // 10 ms at one second
+        b.push_sound(0, 1012 * ms, vec![200; 960]); // two milliseconds late: joined on
+        b.push_sound(0, 2000 * ms, vec![300; 960]); // after a silence
+        b.push_sound(1, 2000 * ms, vec![i16::MAX; 960]); // the microphone, too loud to add
+        let m = b.take(5).unwrap().mix();
+        assert_eq!(m.len(), 3 * 48_000 * 2);
+        let at = |ms: usize| m[ms * 96 + 2];
+        assert_eq!((at(999), at(1005), at(1015), at(1021), at(2005), at(2011)), (0, 100, 200, 0, i16::MAX, 0));
+    }
+}

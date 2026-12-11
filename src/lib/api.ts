@@ -17,7 +17,22 @@ export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: n
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
   workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean;
+  clip: ClipSettings;
 };
+export type ClipSettings = {
+  on: boolean; mode: "game" | "app" | "screen"; app: string | null; appTitle: string | null; screen: string | null; binds: Bind[];
+  fps: number; height: number; quality: number; sound: "everything" | "app" | "none"; mic: boolean; chime: boolean; keepRunning: boolean;
+  folder: string | null; always: string[]; never: string[];
+};
+/** A hotkey and how far back its clip goes. `keys` is empty when it isn't set. */
+export type Bind = { keys: string; seconds: number };
+export type ClipStatus = {
+  state: "off" | "waiting" | "starting" | "clipping" | "problem"; name: string | null; exe: string | null; message: string | null; width: number; height: number;
+  encoder: string | null; soundTrouble: string | null; micTrouble: string | null; /** One for each hotkey. */ hotkeyTrouble: (string | null)[];
+};
+export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; bytes: number };
+export type ClipChoices = { apps: { title: string; exe: string; game: boolean }[]; screens: { id: string; width: number; height: number; primary: boolean }[] };
+export type SavedClip = { path: string | null; name: string; seconds: number; error: string | null };
 export type ModelState =
   | { state: "missing" } | { state: "downloading"; done: number; total: number }
   | { state: "ready"; device: string | null } | { state: "failed"; message: string };

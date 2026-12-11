@@ -53,6 +53,7 @@ pub struct Core {
     pub rescore: Mutex<(bool, bool)>, // (running, requested again)
     wake: (Mutex<u64>, Condvar),
     dirty: Mutex<Dirty>,
+    pub recorder: crate::recorder::Recorder,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -91,6 +92,7 @@ impl Core {
             rescore: Mutex::new((false, false)),
             wake: Default::default(),
             dirty: Default::default(),
+            recorder: Default::default(),
         }))
     }
 

@@ -66,16 +66,17 @@ fn worker(core: Arc<Core>, n: u8) {
 
 fn claim(core: &Core) -> Result<Option<Job>> {
     let ai = core.model_ready();
+    let playing = crate::recorder::playing(core); // a game needs the graphics card and memory more than we do
     let conn = core.db.lock();
     // Thumbnails first: the library should look complete before AI work starts.
     Ok(conn
         .query_row(
             "UPDATE jobs SET status='running', attempts=attempts+1, started_at=?1, error=NULL WHERE id=(
                SELECT j.id FROM jobs j JOIN clips c ON c.id=j.clip_id
-               WHERE j.status='queued' AND c.missing=0 AND (j.kind<>'classify' OR ?2)
+               WHERE j.status='queued' AND c.missing=0 AND (j.kind<>'classify' OR ?2) AND (j.kind='index' OR NOT ?3)
                ORDER BY CASE j.kind WHEN 'index' THEN 0 WHEN 'classify' THEN 1 ELSE 2 END, c.mtime DESC LIMIT 1)
              RETURNING id,clip_id,kind",
-            params![now_ms(), ai],
+            params![now_ms(), ai, playing],
             |r| Ok(Job { id: r.get(0)?, clip_id: r.get(1)?, kind: r.get(2)? }),
         )
         .optional()?)

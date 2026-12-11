@@ -1,0 +1,371 @@
+//! Captures one window or screen with Windows' own capture service, the one Game Bar uses. Nothing is injected into the game.
+use super::buffer::{Buffer, SECOND};
+use super::encoder::{Encoder, Format};
+use crate::state::lock;
+use anyhow::{bail, Context, Result};
+use std::mem::ManuallyDrop;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+use windows::core::Interface;
+use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
+use windows::Graphics::DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat};
+use windows::Win32::Foundation::{HWND, HMODULE, POINT, RECT};
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows::Win32::Graphics::Dxgi::{Common::*, IDXGIDevice};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, HMONITOR};
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
+use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, IsIconic, IsWindow};
+
+const TEXTURES: usize = 8; // more than any encoder holds on to at once
+const PREVIEW_W: usize = 640;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Source {
+    Window(isize),
+    Screen(isize),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Params {
+    pub source: Source,
+    pub fps: u32,
+    /// Tallest picture to record; 0 keeps the original size.
+    pub height: u32,
+    /// Bits per second for 1080p at 60 frames; other sizes scale from it.
+    pub quality: u32,
+}
+
+/// What the capture thread tells everyone else.
+#[derive(Default)]
+pub struct Output {
+    pub size: Mutex<Option<(u32, u32, String)>>,
+    pub preview_wanted: AtomicBool,
+    pub preview: Mutex<Option<Vec<u8>>>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum End {
+    Stopped,
+    /// The window changed size or the PC slept: start again with a fresh recording.
+    Restart,
+    Closed,
+}
+
+pub fn now() -> i64 {
+    let (mut t, mut f) = (0, 0);
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut t);
+        let _ = QueryPerformanceFrequency(&mut f);
+    }
+    (i128::from(t) * i128::from(SECOND) / i128::from(f.max(1))) as i64
+}
+
+pub fn bitrate(width: u32, height: u32, fps: u32, quality: u32) -> u32 {
+    let load = f64::from(width) * f64::from(height) * f64::from(fps) / (1920.0 * 1080.0 * 60.0);
+    (f64::from(quality) * load.powf(0.75)).max(1_000_000.0) as u32
+}
+
+/// The part of a window that is its content, without the title bar and borders.
+fn content(hwnd: HWND, whole: (i32, i32)) -> RECT {
+    let full = RECT { left: 0, top: 0, right: whole.0, bottom: whole.1 };
+    unsafe {
+        let (mut frame, mut client, mut corner) = (RECT::default(), RECT::default(), POINT::default());
+        let size = std::mem::size_of::<RECT>() as u32;
+        if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut frame as *mut _ as _, size).is_err()
+            || GetClientRect(hwnd, &mut client).is_err()
+            || !ClientToScreen(hwnd, &mut corner).as_bool()
+        {
+            return full;
+        }
+        let (left, top) = ((corner.x - frame.left).clamp(0, whole.0), (corner.y - frame.top).clamp(0, whole.1));
+        let r = RECT { left, top, right: (left + client.right).min(whole.0), bottom: (top + client.bottom).min(whole.1) };
+        if r.right - r.left < 64 || r.bottom - r.top < 64 { full } else { r }
+    }
+}
+
+fn even(v: f64) -> u32 {
+    ((v / 2.0).round() as u32 * 2).max(64)
+}
+
+/// Turns captured pictures into the NV12 the encoder wants, scaled and in the right colours, without leaving the graphics card.
+struct Converter {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    video: ID3D11VideoDevice,
+    blit: ID3D11VideoContext1,
+    ring: Vec<(ID3D11Texture2D, Option<ID3D11VideoProcessorOutputView>)>,
+    at: usize,
+    processor: Option<(ID3D11VideoProcessorEnumerator, ID3D11VideoProcessor, (u32, u32))>,
+    readback: Option<ID3D11Texture2D>,
+    size: (u32, u32),
+}
+
+impl Converter {
+    fn new(device: ID3D11Device, context: ID3D11DeviceContext, size: (u32, u32)) -> Result<Self> {
+        let ring = (0..TEXTURES).map(|_| Ok((Self::texture(&device, size, false)?, None))).collect::<Result<_>>()?;
+        Ok(Self { video: device.cast()?, blit: context.cast()?, device, context, ring, at: 0, processor: None, readback: None, size })
+    }
+
+    fn texture(device: &ID3D11Device, (w, h): (u32, u32), readable: bool) -> Result<ID3D11Texture2D> {
+        let d = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_NV12,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: if readable { D3D11_USAGE_STAGING } else { D3D11_USAGE_DEFAULT },
+            BindFlags: if readable { 0 } else { D3D11_BIND_RENDER_TARGET.0 as u32 },
+            CPUAccessFlags: if readable { D3D11_CPU_ACCESS_READ.0 as u32 } else { 0 },
+            MiscFlags: 0,
+        };
+        let mut t = None;
+        unsafe { device.CreateTexture2D(&d, None, Some(&mut t))? };
+        t.context("no texture")
+    }
+
+    fn convert(&mut self, frame: &Direct3D11CaptureFrame, crop: RECT) -> Result<()> {
+        unsafe {
+            let source: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            source.GetDesc(&mut d);
+            if self.processor.as_ref().is_none_or(|p| p.2 != (d.Width, d.Height)) {
+                let rate = DXGI_RATIONAL { Numerator: 60, Denominator: 1 };
+                let list = self.video.CreateVideoProcessorEnumerator(&D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
+                    InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+                    InputFrameRate: rate,
+                    InputWidth: d.Width,
+                    InputHeight: d.Height,
+                    OutputFrameRate: rate,
+                    OutputWidth: self.size.0,
+                    OutputHeight: self.size.1,
+                    Usage: D3D11_VIDEO_USAGE_OPTIMAL_QUALITY,
+                })?;
+                let p = self.video.CreateVideoProcessor(&list, 0)?;
+                self.blit.VideoProcessorSetStreamFrameFormat(&p, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+                self.blit.VideoProcessorSetStreamAutoProcessingMode(&p, 0, false); // no driver "enhancements"
+                self.blit.VideoProcessorSetStreamColorSpace1(&p, 0, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+                self.blit.VideoProcessorSetOutputColorSpace1(&p, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
+                for (t, view) in &mut self.ring {
+                    let desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC { ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D, ..Default::default() };
+                    *view = None;
+                    self.video.CreateVideoProcessorOutputView(&*t, &list, &desc, Some(view))?;
+                }
+                self.processor = Some((list, p, (d.Width, d.Height)));
+            }
+            let (list, p, _) = self.processor.as_ref().unwrap();
+            // While a window is being resized the old shape is letterboxed, so nothing is ever stretched.
+            let crop = RECT { right: crop.right.min(d.Width as i32), bottom: crop.bottom.min(d.Height as i32), ..crop };
+            let (cw, ch, w, h) = (f64::from(crop.right - crop.left), f64::from(crop.bottom - crop.top), f64::from(self.size.0), f64::from(self.size.1));
+            let k = (w / cw).min(h / ch);
+            let (iw, ih) = ((cw * k).round().min(w), (ch * k).round().min(h));
+            let (iw, ih) = (if w - iw < 4.0 { w } else { iw }, if h - ih < 4.0 { h } else { ih });
+            let (x, y) = (((w - iw) / 2.0) as i32 & !1, ((h - ih) / 2.0) as i32 & !1);
+            self.blit.VideoProcessorSetStreamSourceRect(p, 0, true, Some(&crop));
+            self.blit.VideoProcessorSetStreamDestRect(p, 0, true, Some(&RECT { left: x, top: y, right: x + iw as i32, bottom: y + ih as i32 }));
+
+            let mut view = None;
+            let desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC { ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, ..Default::default() };
+            self.video.CreateVideoProcessorInputView(&source, list, &desc, Some(&mut view))?;
+            let next = (self.at + 1) % TEXTURES;
+            let mut stream = D3D11_VIDEO_PROCESSOR_STREAM { Enable: true.into(), pInputSurface: ManuallyDrop::new(view), ..Default::default() };
+            let done = self.blit.VideoProcessorBlt(p, self.ring[next].1.as_ref().context("no view")?, 0, std::slice::from_ref(&stream));
+            ManuallyDrop::drop(&mut stream.pInputSurface);
+            done?;
+            self.at = next;
+        }
+        Ok(())
+    }
+
+    fn current(&self) -> &ID3D11Texture2D {
+        &self.ring[self.at].0
+    }
+
+    /// A small JPEG of exactly what is being recorded.
+    fn preview(&mut self) -> Result<Vec<u8>> {
+        if self.readback.is_none() {
+            self.readback = Some(Self::texture(&self.device, self.size, true)?);
+        }
+        let staging = self.readback.as_ref().unwrap();
+        let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+        let (pw, ph) = (PREVIEW_W.min(w), (PREVIEW_W.min(w) * h / w).max(1));
+        let mut img = image::RgbImage::new(pw as u32, ph as u32);
+        unsafe {
+            self.context.CopyResource(staging, self.current());
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let (pitch, data) = (m.RowPitch as usize, m.pData as *const u8);
+            for (x, y, p) in img.enumerate_pixels_mut() {
+                let (sx, sy) = (x as usize * w / pw, y as usize * h / ph);
+                let chroma = data.add(pitch * h + sy / 2 * pitch + (sx & !1));
+                let luma = (f32::from(*data.add(sy * pitch + sx)) - 16.0) * 1.164;
+                let (u, v) = (f32::from(*chroma) - 128.0, f32::from(*chroma.add(1)) - 128.0);
+                *p = image::Rgb([luma + 1.793 * v, luma - 0.213 * u - 0.533 * v, luma + 2.112 * u].map(|c| c.clamp(0.0, 255.0) as u8));
+            }
+            self.context.Unmap(staging, 0);
+        }
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img)?;
+        Ok(out)
+    }
+}
+
+/// Borders around captured windows are optional on Windows 11, once the app has asked.
+fn allow_borderless() {
+    use windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus;
+    let asked = windows::Graphics::Capture::GraphicsCaptureAccess::RequestAccessAsync(windows::Graphics::Capture::GraphicsCaptureAccessKind::Borderless)
+        .and_then(|a| a.join());
+    if asked != Ok(AppCapabilityAccessStatus::Allowed) {
+        tracing::debug!("borderless capture: {asked:?}");
+    }
+}
+
+/// Records until told to stop. Runs on its own thread.
+pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) -> Result<End> {
+    unsafe {
+        let _ = RoInitialize(RO_INIT_MULTITHREADED);
+        let (mut device, mut context) = (None, None);
+        let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+        D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), flags, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))
+            .context("the graphics card could not be used")?;
+        let (device, context) = (device.context("no device")?, context.context("no context")?);
+        let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
+        let dxgi: IDXGIDevice = device.cast()?;
+        let _ = dxgi.SetGPUThreadPriority(7); // a game at 100% must not starve the recording
+
+        let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
+        let item: GraphicsCaptureItem = match p.source {
+            Source::Window(h) => interop.CreateForWindow(HWND(h as _)),
+            Source::Screen(m) => interop.CreateForMonitor(HMONITOR(m as _)),
+        }
+        .context("Windows would not allow this to be recorded")?;
+        let whole = item.Size()?;
+        let crop = match p.source {
+            Source::Window(h) => content(HWND(h as _), (whole.Width, whole.Height)),
+            Source::Screen(_) => RECT { left: 0, top: 0, right: whole.Width, bottom: whole.Height },
+        };
+        let (w, h) = (f64::from(crop.right - crop.left), f64::from(crop.bottom - crop.top));
+        if w < 64.0 || h < 64.0 {
+            bail!("this window is too small to record");
+        }
+        let k = if p.height > 0 { (f64::from(p.height) / h).min(1.0) } else { 1.0 };
+        let size = (even(w * k), even(h * k));
+        let format = Format { width: size.0, height: size.1, fps: p.fps, bitrate: bitrate(size.0, size.1, p.fps, p.quality) };
+
+        let mut encoder = Encoder::new(&device, &format)?;
+        let mut converter = Converter::new(device, context, size)?;
+        *lock(&out.size) = Some((size.0, size.1, encoder.name.clone()));
+        tracing::info!("clipping {:?} at {}x{} {} fps, {} kb/s, {}", p.source, size.0, size.1, p.fps, format.bitrate / 1000, encoder.name);
+
+        let rt: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)?.cast()?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&rt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, whole)?;
+        let session = pool.CreateCaptureSession(&item)?;
+        allow_borderless();
+        let _ = session.SetIsBorderRequired(false);
+        // Half a frame: a 240 Hz game does not need copying 240 times a second.
+        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: SECOND / i64::from(p.fps) / 2 });
+        session.StartCapture().context("Windows would not start recording this")?;
+        let result = record(p, buffer, out, stop, &pool, &mut converter, &mut encoder, (whole.Width, whole.Height), crop);
+        close(session, pool);
+        result
+    }
+}
+
+fn close(session: GraphicsCaptureSession, pool: Direct3D11CaptureFramePool) {
+    let _ = session.Close();
+    let _ = pool.Close();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record(
+    p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool, pool: &Direct3D11CaptureFramePool, converter: &mut Converter,
+    encoder: &mut Encoder, whole: (i32, i32), crop: RECT,
+) -> Result<End> {
+    let (start, fps) = { let b = lock(buffer); (b.start, b.fps) };
+    let (mut n, mut resized, mut previewed, opened) = (None::<i64>, None::<i64>, 0, now());
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(End::Stopped);
+        }
+        let t = now();
+        if let Source::Window(h) = p.source {
+            if !unsafe { IsWindow(Some(HWND(h as _))) }.as_bool() {
+                return Ok(End::Closed);
+            }
+        }
+        let mut newest = None;
+        while let Ok(f) = pool.TryGetNextFrame() {
+            newest = Some(f);
+        }
+        if let Some(f) = newest {
+            let s = f.ContentSize()?;
+            let minimised = matches!(p.source, Source::Window(h) if unsafe { IsIconic(HWND(h as _)) }.as_bool());
+            if !minimised {
+                resized = if (s.Width, s.Height) == whole { None } else { resized.or(Some(t)) };
+                converter.convert(&f, crop)?;
+                n.get_or_insert((t - start) * fps / SECOND);
+            }
+            let _ = f.Close();
+        }
+        // Games jump through a few sizes while loading; wait until one settles.
+        if resized.is_some_and(|since| t - since > SECOND * 7 / 10) {
+            return Ok(End::Restart);
+        }
+        let Some(next) = n.as_mut() else {
+            if t - opened > SECOND * 8 {
+                bail!("Windows isn't sending a picture of this window. Try clipping the whole screen instead.");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        };
+        // One picture per tick, repeating the last when nothing moved, so the clip always plays at a steady speed.
+        let due = (t - start) * fps / SECOND;
+        if due - *next > fps * 3 {
+            return Ok(End::Restart); // the PC slept, or the graphics card fell far behind
+        }
+        while *next <= due {
+            let gave_up = now() + SECOND / 4;
+            loop {
+                encoder.pump(|h| lock(buffer).header = h, |f| lock(buffer).push_frame(f))?;
+                if encoder.ready() || now() > gave_up {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            if !encoder.ready() {
+                break;
+            }
+            encoder.push(converter.current(), *next)?;
+            *next += 1;
+        }
+        if out.preview_wanted.load(Ordering::Relaxed) && t - previewed > SECOND / 2 {
+            previewed = t;
+            out.preview_wanted.store(false, Ordering::Relaxed);
+            match converter.preview() {
+                Ok(jpeg) => *lock(&out.preview) = Some(jpeg),
+                Err(e) => tracing::warn!("preview: {e:#}"),
+            }
+        }
+        let wait = start + *next * SECOND / fps - now();
+        if wait > 0 {
+            std::thread::sleep(Duration::from_nanos(wait as u64 * 100));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bitrate_follows_the_picture() {
+        assert_eq!(bitrate(1920, 1080, 60, 20_000_000), 20_000_000);
+        let (half, large) = (bitrate(1920, 1080, 30, 20_000_000), bitrate(2560, 1440, 60, 20_000_000));
+        assert!(half > 10_000_000 && half < 14_000_000 && large > 28_000_000 && large < 34_000_000);
+    }
+}

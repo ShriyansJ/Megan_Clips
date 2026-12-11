@@ -8,7 +8,9 @@ mod identity;
 mod library;
 mod media;
 mod queue;
+mod recorder;
 mod state;
+mod tray;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,15 +21,13 @@ pub fn run() {
     // A test library may run beside the real one; two windows on the same library may not.
     if std::env::var_os("MEGAN_DATA_DIR").is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            tray::show_window(app);
         }));
     }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // MEGAN_DATA_DIR keeps test libraries away from the real one.
             let data = match std::env::var_os("MEGAN_DATA_DIR") {
@@ -45,10 +45,6 @@ pub fn run() {
                 tracing::info!("resuming {recovered} interrupted jobs, rebuilding {repaired} thumbnails");
             }
             core.allow_assets()?;
-            identity::apply_name(&core);
-            if core.settings().logo_image.is_some() {
-                identity::apply_picture(&core);
-            }
             queue::enqueue_highlights(&core)?;
             app.manage(core.clone());
             core.start_notifier();
@@ -57,11 +53,23 @@ pub fn run() {
                 tracing::error!("folder monitoring unavailable: {e:#}");
             }
             library::scan_in_background(&core);
+            tray::build(&core)?;
+            recorder::apply_hotkey(&core);
+            recorder::start(&core);
+            let quiet = std::env::args().any(|a| a == tray::QUIET) && tray::stays(app.handle());
+            if !quiet {
+                tray::show_window(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::save_settings,
+            commands::clipping_info,
+            commands::clipping_choices,
+            commands::clipping_preview,
+            commands::save_clip,
+            commands::set_start_with_windows,
             commands::detect_ffmpeg,
             commands::download_model,
             commands::cancel_model_download,
@@ -105,13 +113,17 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("MEGAN could not start");
-    app.run(|app, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        // The last window closed. While clipping is on, the app carries on in the notification area.
+        tauri::RunEvent::ExitRequested { code: None, api, .. } if tray::stays(app) => api.prevent_exit(),
+        tauri::RunEvent::Exit => {
             if let Some(core) = app.try_state::<Arc<state::Core>>() {
+                recorder::quit(&core);
                 let _ = core.db.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
                 tracing::info!("MEGAN closed");
             }
         }
+        _ => {}
     });
 }
 

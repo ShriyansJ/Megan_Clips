@@ -118,6 +118,7 @@ pub struct Settings {
     pub hero_image: Option<String>,
     pub hover_preview: bool,
     pub find_highlights: bool,
+    pub clip: crate::recorder::ClipSettings,
 }
 
 impl Default for Settings {
@@ -136,6 +137,7 @@ impl Default for Settings {
             hero_image: None,
             hover_preview: true,
             find_highlights: true,
+            clip: Default::default(),
         }
     }
 }
@@ -144,7 +146,8 @@ impl Settings {
     pub fn load(conn: &Connection) -> Self {
         conn.query_row("SELECT value FROM settings WHERE key='app'", [], |r| r.get::<_, String>(0))
             .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
+            .and_then(|s| serde_json::from_str::<Self>(&s).ok())
+            .map(Self::sanitise) // also brings older settings up to date
             .unwrap_or_default()
     }
 
@@ -158,6 +161,7 @@ impl Settings {
         if self.app_name.is_empty() {
             self.app_name = APP_NAME.into();
         }
+        self.clip = self.clip.sanitise();
         self
     }
 

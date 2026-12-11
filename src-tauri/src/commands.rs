@@ -2,7 +2,7 @@
 use crate::ai::{clip, model, model::ModelState};
 use crate::db::{self, now_ms, Clip, Folder, Settings};
 use crate::state::{lock, Core, ScanState};
-use crate::{games, identity, library, media, queue};
+use crate::{games, identity, library, media, queue, recorder, tray};
 use anyhow::{anyhow, Context};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -65,6 +65,10 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
 
 #[tauri::command(async)]
 pub fn save_settings(core: Ctx, settings: Settings) -> Reply {
+    Ok(change_settings(&core, settings)?)
+}
+
+pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<()> {
     let old = core.settings();
     // Pictures have their own commands, so a save that was already on its way can't undo one.
     let new = Settings { logo_image: old.logo_image.clone(), hero_image: old.hero_image.clone(), ..settings.sanitise() };
@@ -74,32 +78,82 @@ pub fn save_settings(core: Ctx, settings: Settings) -> Reply {
     new.save(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = new.clone();
     if new.app_name != old.app_name {
-        identity::apply_name(&core);
+        identity::apply_name(core);
     }
     if new.ffmpeg_dir != old.ffmpeg_dir {
         *core.tools.write().unwrap_or_else(|e| e.into_inner()) = media::find_tools(new.ffmpeg_dir.as_deref());
     }
     if new.watch_folders != old.watch_folders {
-        library::refresh_watcher(&core)?;
+        library::refresh_watcher(core)?;
         if new.watch_folders {
-            library::scan_in_background(&core); // catch up on anything added while it was off
+            library::scan_in_background(core); // catch up on anything added while it was off
         }
     }
     if (new.auto_threshold, new.review_threshold) != (old.auto_threshold, old.review_threshold) {
-        queue::rescore_in_background(&core);
+        queue::rescore_in_background(core);
     }
     if new.auto_categorise && !old.auto_categorise {
-        enqueue_unanalysed(&core)?;
+        enqueue_unanalysed(core)?;
     }
     if new.find_highlights && !old.find_highlights {
-        queue::enqueue_highlights(&core)?;
+        queue::enqueue_highlights(core)?;
     } else if old.find_highlights && !new.find_highlights {
         core.db.lock().execute("DELETE FROM jobs WHERE kind='highlight' AND status='queued'", [])?;
+    }
+    if new.clip != old.clip {
+        if new.clip.on && (!old.clip.on || new.clip.folder != old.clip.folder) {
+            recorder::ensure_folder(core)?;
+        }
+        if (new.clip.on, &new.clip.binds) != (old.clip.on, &old.clip.binds) {
+            recorder::apply_hotkey(core);
+            tray::set_menu(core);
+        }
+        recorder::wake(core);
     }
     core.notify_workers();
     core.app_changed();
     core.queue_changed();
     Ok(())
+}
+
+// ---------------------------------------------------------------- clipping
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClippingInfo {
+    status: recorder::Status,
+    folder: PathBuf,
+    starts_with_windows: bool,
+    held: f64,
+    bytes: usize,
+}
+
+#[tauri::command(async)]
+pub fn clipping_info(core: Ctx) -> Reply<ClippingInfo> {
+    let (held, bytes) = recorder::held(&core);
+    Ok(ClippingInfo { status: recorder::status(&core), folder: recorder::folder(&core), starts_with_windows: tray::starts_with_windows(), held, bytes })
+}
+
+#[tauri::command(async)]
+pub fn clipping_choices(core: Ctx) -> Reply<recorder::Choices> {
+    Ok(recorder::choices(&core))
+}
+
+/// The picture being recorded, as a small JPEG; empty until there is one.
+#[tauri::command(async)]
+pub fn clipping_preview(core: Ctx) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(recorder::preview(&core).unwrap_or_default())
+}
+
+#[tauri::command(async)]
+pub fn save_clip(core: Ctx, seconds: Option<u32>) {
+    let seconds = seconds.unwrap_or_else(|| core.settings().clip.longest());
+    recorder::save_in_background(&core, seconds.clamp(1, 300));
+}
+
+#[tauri::command(async)]
+pub fn set_start_with_windows(on: bool) -> Reply {
+    Ok(tray::set_starts_with_windows(on)?)
 }
 
 fn enqueue_unanalysed(core: &Core) -> anyhow::Result<()> {
@@ -145,14 +199,7 @@ pub fn add_folder(core: Ctx, path: String) -> Reply {
     if core.data.starts_with(&root) && core.data != root && root.parent().is_none() {
         bail_reply("choose a folder rather than a whole drive")?;
     }
-    core.db.lock().execute(
-        "INSERT INTO folders(path,added_at) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET enabled=1",
-        params![path, now_ms()],
-    )?;
-    core.allow_assets()?;
-    library::refresh_watcher(&core)?;
-    library::scan_in_background(&core);
-    core.app_changed();
+    library::add_folder(&core, &path)?;
     Ok(())
 }
 
@@ -921,6 +968,7 @@ pub fn restore_database(core: Ctx, src: PathBuf) -> Reply {
     core.allow_assets()?;
     identity::apply_name(&core);
     identity::apply_picture(&core);
+    recorder::apply_hotkey(&core);
     library::refresh_watcher(&core)?;
     drop(_scan);
     library::scan_in_background(&core);

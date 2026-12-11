@@ -73,6 +73,19 @@ fn walk(root: &Path, skip: &Path) -> (Vec<Found>, bool) {
     (out, complete)
 }
 
+/// Starts tracking a folder, or turns it back on.
+pub fn add_folder(core: &Arc<Core>, path: &str) -> Result<()> {
+    core.db.lock().execute(
+        "INSERT INTO folders(path,added_at) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET enabled=1",
+        params![path, now_ms()],
+    )?;
+    core.allow_assets()?;
+    refresh_watcher(core)?;
+    scan_in_background(core);
+    core.app_changed();
+    Ok(())
+}
+
 pub fn scan_in_background(core: &Arc<Core>) {
     let core = core.clone();
     std::thread::spawn(move || scan_reporting(&core));

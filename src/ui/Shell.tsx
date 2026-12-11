@@ -1,12 +1,13 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
-  ScanEye, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
+  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
 import { Bar, Slit } from "./bits";
 import { Logo, useName } from "./Brand";
+import { clippedName } from "../pages/Clipping";
 import { Ambient, Backdrop, ViewerLight } from "./Scene";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
@@ -14,6 +15,10 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
     { page: "overview", label: "Overview", icon: Home }, { page: "clips", label: "All Clips", icon: Clapperboard },
     { page: "games", label: "Game Library", icon: Gamepad2 }, { page: "favourites", label: "Favourites", icon: Heart },
     { page: "recent", label: "Recently Added", icon: Clock3 }, { page: "timeline", label: "Timeline", icon: CalendarRange },
+  ] },
+  { title: "Clipping", items: [
+    { page: "clipping", label: "Recorder", icon: Scissors }, { page: "clip-keys", label: "Hotkeys", icon: Keyboard },
+    { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
   ] },
   { title: "Discover", items: [
     { page: "highlights", label: "Highlights", icon: Trophy }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
@@ -38,7 +43,8 @@ function Sidebar() {
     : thinking ? { left: thinking, done: queue!.classify.done, label: "Recognising games", page: "ai" as Page }
     : { left: hunting, done: queue?.highlight.done ?? 0, label: "Finding highlights", page: "highlights" as Page };
   const todo = stage.left, total = stage.done + todo;
-  const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0 };
+  const keyTrouble = useStore((s) => s.clipping?.hotkeyTrouble?.filter(Boolean).length ?? 0);
+  const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0, "clip-keys": keyTrouble };
   return (
     <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col bg-side/70 transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
@@ -63,6 +69,7 @@ function Sidebar() {
           </div>
         ))}
       </div>
+      <ClippingNow collapsed={collapsed} />
       {todo > 0 && (
         <button onClick={() => go({ page: stage.page })} aria-label={`${todo} jobs left`} className={`m-2.5 rounded-lg p-2.5 text-left hover:bg-white/5 ${collapsed ? "px-2" : ""}`}>
           {!collapsed && (
@@ -74,6 +81,20 @@ function Sidebar() {
         </button>
       )}
     </nav>
+  );
+}
+
+/** Always in view while clipping is on, so you never wonder whether it is. */
+function ClippingNow({ collapsed }: { collapsed: boolean }) {
+  const status = useStore((s) => s.clipping);
+  if (!status || status.state === "off") return null;
+  const live = status.state === "clipping", bad = status.state === "problem" || !!status.hotkeyTrouble?.some(Boolean);
+  const text = live ? `Clipping ${clippedName(status)}` : bad ? "Clipping has a problem" : status.name ? `Waiting for ${status.name}` : "Waiting for a game";
+  return (
+    <button onClick={() => go({ page: "clipping" })} title={text} aria-label={text} className={`mx-2.5 mt-1 mb-2.5 flex items-center gap-2.5 rounded-lg border border-line bg-white/[0.03] text-left hover:bg-white/[0.07] ${collapsed ? "h-9 justify-center" : "px-3 py-2"}`}>
+      <span className={`size-2 shrink-0 rounded-full ${bad ? "bg-warn" : live ? "animate-pulse bg-accent-2 shadow-[0_0_10px_2px_rgb(214_31_76/.55)]" : "bg-faint"}`} />
+      {!collapsed && <span className="min-w-0"><span className="block truncate font-medium">{text}</span>{live && !bad && <span className="block truncate text-xs text-faint">Press a hotkey to save a clip</span>}</span>}
+    </button>
   );
 }
 
@@ -134,8 +155,8 @@ export function Toasts() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-5 bottom-5 z-[60] flex flex-col items-end gap-2">
       {toasts.map((t) => (
-        <button key={t.id} onClick={() => dismiss(t.id)} className="pop pointer-events-auto flex max-w-md animate-in items-center gap-2.5 px-3.5 py-2.5 text-left">
-          <span className={`size-2 shrink-0 rounded-full ${t.tone === "bad" ? "bg-bad" : "bg-good"}`} />{t.text}
+        <button key={t.id} onClick={() => { dismiss(t.id); t.open?.(); }} className="pop pointer-events-auto flex max-w-md animate-in items-center gap-2.5 px-3.5 py-2.5 text-left">
+          <span className={`size-2 shrink-0 rounded-full ${t.tone === "bad" ? "bg-bad" : "bg-good"}`} />{t.text}{t.open && <span className="font-medium text-accent">Open</span>}
         </button>
       ))}
     </div>
