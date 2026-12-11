@@ -73,7 +73,7 @@ fn real_window() {
     let sound = if env("MEGAN_ALL", 0) == 1 { audio::Source::Everything } else { audio::Source::App(app.pid) };
     let source = if env("MEGAN_SCREEN", 0) == 1 { video::Source::Screen(apps::screens()[0].handle) } else { video::Source::Window(app.hwnd) };
     let params = Params { source, fps: env("MEGAN_FPS", 60) as u32, height: env("MEGAN_HEIGHT", 0) as u32, quality: 20_000_000 };
-    let s = Session::start(Plan { params, sound: Some(sound), mic: false, name: app.title, exe: Some(app.exe) }, env("MEGAN_KEEP", 5) as u32);
+    let s = Session::start(Plan { params, sound: Some(sound), mic: None, name: app.title, exe: Some(app.exe) }, env("MEGAN_KEEP", 5) as u32);
     let t = Instant::now();
     while t.elapsed().as_secs() < env("MEGAN_FOR", 9) && lock(&s.ended).is_none() {
         std::thread::sleep(Duration::from_millis(100));
@@ -89,4 +89,47 @@ fn real_window() {
     clip.save(&tools, &std::env::temp_dir().join("megan-real-window"), Path::new(&out), "Test", true, chrono::Utc::now()).unwrap();
     println!("saved {:.2} s in {:?}", clip.seconds(), t.elapsed());
     s.finish();
+}
+
+/// Records the default microphone for MEGAN_FOR seconds and says which one it was and how loud. Run it while the
+/// test card beeps through the speakers to see whether a sound in the room reaches the clip.
+#[test]
+#[ignore = "needs a microphone"]
+fn real_mic() {
+    let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let _ = wasapi::initialize_mta();
+    let device = wasapi::DeviceEnumerator::new().and_then(|e| e.get_default_device(wasapi::Direction::Capture)).and_then(|d| d.get_friendlyname());
+    println!("default microphone: {device:?}");
+    for m in audio::mics() {
+        println!("  {} {}{}", m.id, m.name, if m.default { " (default)" } else { "" });
+    }
+    let buffer = Mutex::new(buffer::Buffer::new(video::now(), 60, 30));
+    // The buffer only keeps sound alongside pictures, so give it a steady stream of empty frames.
+    let (trouble, stop) = (Mutex::new(None), AtomicBool::new(false));
+    std::thread::scope(|s| {
+        s.spawn(|| audio::run(audio::Source::Microphone(std::env::var("MEGAN_MIC").ok()), 1, &buffer, &trouble, &stop));
+        let start = Instant::now();
+        let mut n = 0;
+        while start.elapsed().as_secs() < env("MEGAN_FOR", 8) {
+            lock(&buffer).push_frame(buffer::Frame { n, key: n % 60 == 0, data: vec![0; 4] });
+            n += 1;
+            std::thread::sleep(Duration::from_micros(16_667));
+        }
+        stop.store(true, Ordering::Relaxed);
+    });
+    println!("trouble: {:?}", lock(&trouble));
+    let clip = lock(&buffer).take(30).expect("nothing recorded");
+    // Just the sound, mixed as a clip's is, as a WAV file.
+    let (wav, samples) = (std::env::var("MEGAN_OUT").unwrap(), clip.mix());
+    let mut out = Vec::with_capacity(44 + samples.len() * 2);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + samples.len() as u32 * 2).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    out.extend_from_slice(&48_000u32.to_le_bytes());
+    out.extend_from_slice(&(48_000u32 * 4).to_le_bytes());
+    out.extend_from_slice(b"\x04\0\x10\0data");
+    out.extend_from_slice(&(samples.len() as u32 * 2).to_le_bytes());
+    samples.iter().for_each(|s| out.extend_from_slice(&s.to_le_bytes()));
+    std::fs::write(&wav, out).unwrap();
+    println!("saved {:.1} s to {wav}", clip.seconds());
 }

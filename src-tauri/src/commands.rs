@@ -145,6 +145,12 @@ pub fn clipping_preview(core: Ctx) -> tauri::ipc::Response {
     tauri::ipc::Response::new(recorder::preview(&core).unwrap_or_default())
 }
 
+/// Saves `start` to `end` seconds of a clip as a new clip, and returns where it went.
+#[tauri::command(async)]
+pub fn trim_clip(core: Ctx, id: i64, start: f64, end: f64) -> Reply<String> {
+    Ok(crate::trim::trim(&core, id, start, end)?.to_string_lossy().into_owned())
+}
+
 #[tauri::command(async)]
 pub fn save_clip(core: Ctx, seconds: Option<u32>) {
     let seconds = seconds.unwrap_or_else(|| core.settings().clip.longest());

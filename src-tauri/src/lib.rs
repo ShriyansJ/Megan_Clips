@@ -11,6 +11,7 @@ mod queue;
 mod recorder;
 mod state;
 mod tray;
+mod trim;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,6 +70,7 @@ pub fn run() {
             commands::clipping_choices,
             commands::clipping_preview,
             commands::save_clip,
+            commands::trim_clip,
             commands::set_start_with_windows,
             commands::detect_ffmpeg,
             commands::download_model,

@@ -1,12 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Pause, Play, Plus, RotateCw, ScanEye, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
+  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Pause, Play, Plus, RotateCw, ScanEye, Scissors, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { call, fileUrl, type Clip, type ClipDetail } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/format";
-import { act, closeViewer, go, setPrefs, useGameMap, useStore } from "../lib/store";
+import { act, closeViewer, go, openMade, setPrefs, toast, useGameMap, useStore } from "../lib/store";
 import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
 import { Bar, Dot, gameColour, Popover, Select } from "./bits";
 import { Name } from "./Brand";
@@ -15,6 +15,11 @@ import { Fav } from "./ClipCard";
 /** Start a little before the kill, so you see it happen. */
 const LEAD = 1.5;
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: `${v}×` }));
+/** The part of a clip to keep, in seconds. */
+type Range = { start: number; end: number };
+/** The shortest part worth keeping, as the backend allows. */
+const SHORTEST = 0.5;
+const seconds = (s: number) => `${+s.toFixed(1)} ${s === 1 ? "second" : "seconds"}`;
 
 export function Viewer() {
   const viewer = useStore((s) => s.viewer)!;
@@ -75,6 +80,8 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
   const [playing, setPlaying] = useState(false), [time, setTime] = useState(startAt ?? 0), [length, setLength] = useState(clip.duration ?? 0);
   const [speed, setSpeed] = useState(1), [full, setFull] = useState(false), [quiet, setQuiet] = useState(false), [progress, setProgress] = useState(0), [problem, setProblem] = useState("");
   const volume = useStore((s) => s.prefs.volume), muted = useStore((s) => s.prefs.muted);
+  const [trim, setTrim] = useState<Range | null>(null), [saving, setSaving] = useState(false), trimRef = useRef<Range | null>(null);
+  trimRef.current = trim;
 
   useEffect(() => {
     const v = video.current!;
@@ -89,7 +96,14 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
   // Smooth playhead while playing; `timeupdate` alone only ticks four times a second.
   useEffect(() => {
     if (!playing) return;
-    let id = requestAnimationFrame(function tick() { if (video.current) setTime(video.current.currentTime); id = requestAnimationFrame(tick); });
+    let id = requestAnimationFrame(function tick() {
+      const v = video.current, r = trimRef.current;
+      if (v) {
+        if (r && v.currentTime >= r.end) v.currentTime = r.start; // while trimming, play only the part being kept
+        setTime(v.currentTime);
+      }
+      id = requestAnimationFrame(tick);
+    });
     return () => cancelAnimationFrame(id);
   }, [playing]);
 
@@ -115,7 +129,31 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     const starts = clip.moments.map((m) => Math.max(0, m - LEAD)), now = video.current?.currentTime ?? 0;
     if (starts.length) seek(starts.find((m) => m > now + 0.25) ?? starts[0]);
   }, [clip.moments, seek]);
-  const toggle = useCallback(() => { const v = video.current!; if (v.paused) void v.play(); else v.pause(); }, []);
+  const toggle = useCallback(() => {
+    const v = video.current!, r = trimRef.current;
+    if (!v.paused) return v.pause();
+    if (r && (v.currentTime < r.start || v.currentTime >= r.end - 0.05)) v.currentTime = r.start;
+    void v.play();
+  }, []);
+  const toggleTrim = useCallback(() => setTrim((r) => (r ? null : length > SHORTEST ? { start: 0, end: length } : null)), [length]);
+  const mark = useCallback((edge: keyof Range) => {
+    const t = video.current!.currentTime;
+    setTrim((r) => r && (edge === "start" ? { ...r, start: Math.min(t, r.end - SHORTEST) } : { ...r, end: Math.max(t, r.start + SHORTEST) }));
+  }, []);
+  const saveTrim = async () => {
+    const r = trimRef.current;
+    if (!r) return;
+    setSaving(true);
+    try {
+      const path = await call<string>("trim_clip", { id: clip.id, start: r.start, end: r.end });
+      setTrim(null);
+      toast(`Saved a trimmed copy (${seconds(r.end - r.start)})`, "ok", () => openMade(path));
+    } catch (e) {
+      toast(String(e), "bad");
+    } finally {
+      setSaving(false);
+    }
+  };
   const nudge = useCallback((frames: number) => { video.current!.pause(); seek(video.current!.currentTime + frames / (clip.fps || 60)); }, [seek, clip.fps]);
   const fullscreen = useCallback((on: boolean) => { setFull(on); void getCurrentWindow().setFullscreen(on); }, []);
   useEffect(() => () => { void getCurrentWindow().isFullscreen().then((f) => { if (f) void getCurrentWindow().setFullscreen(false); }); }, []);
@@ -128,14 +166,15 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
         " ": toggle, k: toggle, ArrowLeft: () => seek(v.currentTime - 5), ArrowRight: () => seek(v.currentTime + 5), j: () => seek(v.currentTime - 10), l: () => seek(v.currentTime + 10),
         ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: nextMoment,
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
-        Home: () => seek(0), Escape: () => (full ? fullscreen(false) : closeViewer()),
+        Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
+        t: toggleTrim, i: () => mark("start"), o: () => mark("end"),
       };
       const run = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (run) { e.preventDefault(); run(); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment]);
+  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, toggleTrim, mark]);
 
   const wake = () => { setQuiet(false); clearTimeout(idle.current); idle.current = window.setTimeout(() => setQuiet(true), 2200); };
   useEffect(() => () => clearTimeout(idle.current), []);
@@ -162,6 +201,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           <button className={button} aria-label="Previous frame" title="Back one frame ( , )" onClick={() => nudge(-1)}><StepBack size={16} /></button>
           <button className={button} aria-label="Next frame" title="Forward one frame ( . )" onClick={() => nudge(1)}><StepForward size={16} /></button>
           {clip.moments.length > 0 && <button className={button} aria-label="Next kill" title="Next kill (H)" onClick={nextMoment}><SkipForward size={16} /></button>}
+          <button className={`${button} ${trim ? "!bg-accent-soft !text-accent" : ""}`} aria-label="Trim" aria-pressed={!!trim} title="Trim (T)" onClick={toggleTrim}><Scissors size={16} /></button>
           <span className="num mx-2 shrink-0 text-[13px] text-muted"><span className="text-text">{clock(time, true)}</span><span className="hidden @md:inline"> / {clock(length, true)}</span></span>
           <div className="relative mx-1 flex min-w-16 flex-1 items-center">{clip.moments.map((m, i) => <Tick key={i} at={m / (length || 1)} />)}
           <input type="range" aria-label="Seek" className="range relative" min={0} max={length || 1} step={0.01} value={Math.min(time, length || 1)} tabIndex={-1}
@@ -173,7 +213,8 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           <button className={button} aria-label={full ? "Exit full screen" : "Full screen"} title="Full screen (F)" onClick={() => fullscreen(!full)}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>
         </div>
       </div>
-      <Filmstrip detail={detail} moments={clip.moments} time={time} length={length} seek={seek} />
+      <Filmstrip detail={detail} moments={clip.moments} time={time} length={length} seek={seek} range={trim} onRange={(r) => { video.current?.pause(); setTrim(r); }} />
+      {trim && <TrimBar range={trim} saving={saving} onMark={mark} onSave={() => void saveTrim()} onCancel={() => setTrim(null)} />}
     </div>
   );
 }
@@ -181,20 +222,67 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
 /** Marks a kill above the seek bar. The bar's thumb is 13px wide, so its travel is inset by half of that. */
 const Tick = ({ at }: { at: number }) => <span aria-hidden className="pointer-events-none absolute -top-[3px] h-[5px] w-[3px] -translate-x-1/2 rounded-full bg-gold" style={{ left: `calc(6.5px + (100% - 13px) * ${at})` }} />;
 
-function Filmstrip({ detail, moments, time, length, seek }: { detail: ClipDetail | null; moments: number[]; time: number; length: number; seek: (t: number) => void }) {
+function Filmstrip({ detail, moments, time, length, seek, range, onRange }: {
+  detail: ClipDetail | null; moments: number[]; time: number; length: number; seek: (t: number) => void; range?: Range | null; onRange?: (r: Range) => void;
+}) {
   const times = detail?.stripTimes ?? [];
   const ref = useRef<HTMLDivElement>(null);
-  const scrub = (x: number) => { const r = ref.current!.getBoundingClientRect(); seek(((x - r.left) / r.width) * length); };
-  if (!detail?.strip || !times.length) return <div className="aspect-[160/9] w-full shrink-0 rounded-lg bg-panel" />;
+  const at = (x: number) => { const r = ref.current!.getBoundingClientRect(); return Math.max(0, Math.min(length, ((x - r.left) / r.width) * length)); };
+  const pct = (t: number) => `${(t / (length || 1)) * 100}%`;
+  const strip = detail?.strip && times.length > 0;
+  if (!strip && !range) return <div className="aspect-[160/9] w-full shrink-0 rounded-lg bg-panel" />;
+  /** One end of the part being kept: drag it, or use the arrow keys (Shift for whole seconds). */
+  const handle = (edge: keyof Range) => {
+    const move = (t: number) => {
+      const r = range!, next = edge === "start" ? { ...r, start: Math.max(0, Math.min(t, r.end - SHORTEST)) } : { ...r, end: Math.min(length, Math.max(t, r.start + SHORTEST)) };
+      onRange?.(next);
+      seek(next[edge]);
+    };
+    return (
+      <div role="slider" tabIndex={0} aria-label={edge === "start" ? "Trim start" : "Trim end"} aria-valuemin={0} aria-valuemax={length} aria-valuenow={range![edge]} aria-valuetext={clock(range![edge], true)}
+        onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (e.buttons === 1) { e.stopPropagation(); move(at(e.clientX)); } }}
+        onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); e.stopPropagation(); move(range![edge] + d * (e.shiftKey ? 1 : 0.1)); } }}
+        className="group absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-ew-resize touch-none focus-visible:outline-none" style={{ left: pct(range![edge]) }}>
+        <span className="absolute inset-y-0 left-1/2 w-[5px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_0_1px_rgb(0_0_0/.55)] group-hover:w-[7px] group-focus-visible:w-[7px]" />
+        <span className="absolute top-1/2 left-1/2 h-4 w-[3px] -translate-1/2 rounded-full bg-white/90" />
+      </div>
+    );
+  };
   return (
-    <div ref={ref} aria-label="Filmstrip" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); scrub(e.clientX); }} onPointerMove={(e) => e.buttons === 1 && scrub(e.clientX)}
-      className="relative flex aspect-[160/9] w-full shrink-0 touch-none overflow-hidden rounded-lg">
-      {times.map((t, i) => (
+    <div ref={ref} aria-label="Filmstrip" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(at(e.clientX)); }} onPointerMove={(e) => e.buttons === 1 && seek(at(e.clientX))}
+      className={`relative flex aspect-[160/9] w-full shrink-0 touch-none overflow-hidden rounded-lg ${strip ? "" : "bg-panel"}`}>
+      {strip && times.map((t, i) => (
         <div key={i} title={clock(t)} className="h-full flex-1 border-r border-black/60 bg-center opacity-85 transition-opacity last:border-0 hover:opacity-100"
-          style={{ backgroundImage: `url("${fileUrl(detail.strip!)}")`, backgroundSize: `${times.length * 100}% 100%`, backgroundPosition: `${(i / (times.length - 1)) * 100}% 50%` }} />
+          style={{ backgroundImage: `url("${fileUrl(detail!.strip!)}")`, backgroundSize: `${times.length * 100}% 100%`, backgroundPosition: `${(i / (times.length - 1)) * 100}% 50%` }} />
       ))}
-      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute top-0 h-2 w-[3px] -translate-x-1/2 rounded-b-full bg-gold" style={{ left: `${(m / (length || 1)) * 100}%` }} />)}
-      <div className="pointer-events-none absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/.5)]" style={{ left: `${(time / (length || 1)) * 100}%` }} />
+      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute top-0 h-2 w-[3px] -translate-x-1/2 rounded-b-full bg-gold" style={{ left: pct(m) }} />)}
+      {range && <>
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-black/70" style={{ width: pct(range.start) }} />
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-black/70" style={{ left: pct(range.end) }} />
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 border-y-2 border-accent" style={{ left: pct(range.start), width: `calc(${pct(range.end)} - ${pct(range.start)})` }} />
+        {handle("start")}{handle("end")}
+      </>}
+      <div className="pointer-events-none absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/.5)]" style={{ left: pct(time) }} />
+    </div>
+  );
+}
+
+/** Where the kept part starts and ends, and saving it as a new clip. */
+function TrimBar({ range, saving, onMark, onSave, onCancel }: { range: Range; saving: boolean; onMark: (edge: keyof Range) => void; onSave: () => void; onCancel: () => void }) {
+  const end = (edge: keyof Range, label: string, key: string) => (
+    <div className="flex items-center gap-2">
+      <span className="text-muted">{label}</span><span className="num min-w-14 font-medium">{clock(range[edge], true)}</span>
+      <button className="btn !h-8 !px-2.5 text-xs" title={`Set the ${label.toLowerCase()} to where the video is now (${key})`} onClick={() => onMark(edge)}>Set here</button>
+    </div>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-white/[0.03] px-4 py-2.5">
+      {end("start", "Start", "I")}{end("end", "End", "O")}
+      <span className="num text-muted">Keeps {seconds(range.end - range.start)}</span>
+      <span className="flex-1" />
+      <span className="hidden text-faint @5xl:inline">Your original isn't changed</span>
+      <button className="btn !h-9" onClick={onCancel} disabled={saving}>Cancel</button>
+      <button className="btn btn-primary !h-9 !px-4" onClick={onSave} disabled={saving}><Scissors size={15} />{saving ? "Saving…" : "Save trimmed copy"}</button>
     </div>
   );
 }

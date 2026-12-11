@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { call, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus } from "../lib/api";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { call, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus, type Mic } from "../lib/api";
 import { bytes, clipLength as length } from "../lib/format";
 import { act, go, saveClipSettings as save, useStore } from "../lib/store";
 import { Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
@@ -92,7 +92,8 @@ function Now({ info }: { info: ClippingInfo | null }) {
       <div className="min-w-0">
         <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">{live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_rgb(214_31_76/.6)]" />}<span className="line-clamp-2 min-w-0">{title}</span></p>
         <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{text}</p>
-        {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} />{t}. Trying again.</p>)}
+        {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in exclusive fullscreen, Windows can't see it: switch to borderless or windowed in its video settings.</p>}
+        {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{t}.{t!.startsWith("Your chosen") ? "" : " Trying again."}</p>)}
         {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />Clips can't be saved without FFmpeg. Set it up in Settings.</p>}
         {clip.on ? <>
           <p className="mt-5 mb-2 text-faint">Save the last</p>
@@ -322,6 +323,45 @@ export function SavedClips() {
 
 // ---------------------------------------------------------------- settings
 
+/** Which microphone to record. Checks again every few seconds, so one you plug in shows up. */
+function MicPicker({ chosen }: { chosen: string | null }) {
+  const [mics, setMics] = useState<Mic[] | null>(null);
+  useEffect(() => {
+    const load = () => void call<ClipChoices>("clipping_choices").then((c) => setMics(c.mics)).catch(console.error);
+    load();
+    const t = setInterval(load, 4000);
+    return () => clearInterval(t);
+  }, []);
+  if (!mics) return null;
+  // Windows calls nearly every one "Microphone (…)"; the part in brackets is what tells them apart.
+  const named = (m: Mic) => m.name.replace(/^Microphone \((.+)\)$/, "$1");
+  const standard = mics.find((m) => m.default), missing = chosen != null && !mics.some((m) => m.id === chosen);
+  const options = [
+    { value: null as string | null, label: `Windows' default${standard ? ` (${named(standard)})` : ""}` },
+    ...mics.map((m) => ({ value: m.id as string | null, label: named(m) })),
+    ...(missing ? [{ value: chosen, label: "Not connected" }] : []),
+  ];
+  return (
+    <Line label="Which microphone" hint={missing ? <span className="text-warn">The one you chose isn't connected, so Windows' default is used until it's back.</span> : "Windows' default follows whatever you set in Windows' sound settings."}>
+      <Select label="Which microphone" value={chosen} options={options} onChange={(micDevice) => void save({ micDevice })} className="w-72" />
+    </Line>
+  );
+}
+
+/** Commits when you let go, so dragging doesn't save on every step. */
+function MicVolume({ value }: { value: number }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const commit = () => v !== value && void save({ micVolume: v });
+  return (
+    <Line label="Microphone volume" hint="Turn it up if your voice is quiet next to the game. Quieter microphones, like most dynamic ones, often need 150% to 250%.">
+      <input type="range" aria-label="Microphone volume" className="range !w-40" min={0} max={400} step={10} value={v} style={{ "--v": `${v / 4}%` } as CSSProperties}
+        onChange={(e) => setV(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <span className="num w-12 text-right">{v}%</span>
+    </Line>
+  );
+}
+
 export function ClipSettingsPage() {
   const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
   const [info, load] = useClippingInfo();
@@ -345,8 +385,13 @@ export function ClipSettingsPage() {
         </Group>
         <Group title="Sound">
           <Line label="Record" hint={clip.sound === "app" ? (clip.mode === "screen" ? "A screen has no sound of its own, so this records everything." : "Just the game or app, without voice chat or music.") : clip.sound === "everything" ? "The game, your friends in voice chat, music and anything else playing." : "Clips will be silent unless your microphone is on."}><Select label="Record" value={clip.sound} options={[{ value: "everything", label: "Everything I hear" }, { value: "app", label: "Only the game or app" }, { value: "none", label: "No sound" }]} onChange={(sound) => void save({ sound })} className="w-48" /></Line>
-          <Line label="My microphone" hint="Adds your own voice, from Windows' default microphone."><Switch label="My microphone" on={clip.mic} onChange={(mic) => void save({ mic })} /></Line>
+          <Line label="My microphone" hint="Adds your own voice to every clip."><Switch label="My microphone" on={clip.mic} onChange={(mic) => void save({ mic })} /></Line>
+          {clip.mic && <MicPicker chosen={clip.micDevice} />}
+          {clip.mic && <MicVolume value={clip.micVolume} />}
           <Line label="Sound when a clip is saved" hint="Only you hear it. It's never in the clip."><Switch label="Sound when a clip is saved" on={clip.chime} onChange={(chime) => void save({ chime })} /></Line>
+        </Group>
+        <Group title="Notice">
+          <Line label="Show a notice when a clip is saved" hint="A small card in the top corner of the screen you're playing on, for a couple of seconds. It never takes the mouse or keyboard from your game, and isn't in your clips."><Switch label="Show a notice when a clip is saved" on={clip.notice} onChange={(notice) => void save({ notice })} /></Line>
         </Group>
         <Group title="While you play">
           <Line label="Keep clipping when the window is closed" hint={<><Name /> moves to the icons by the clock and frees most of its memory. Right-click it there to save a clip or quit.</>}><Switch label="Keep clipping when the window is closed" on={clip.keepRunning} onChange={(keepRunning) => void save({ keepRunning })} /></Line>

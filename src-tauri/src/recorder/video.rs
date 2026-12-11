@@ -47,6 +47,8 @@ pub struct Output {
     pub size: Mutex<Option<(u32, u32, String)>>,
     pub preview_wanted: AtomicBool,
     pub preview: Mutex<Option<Vec<u8>>>,
+    /// Every picture for several seconds has been black.
+    pub black: AtomicBool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -187,6 +189,29 @@ impl Converter {
         &self.ring[self.at].0
     }
 
+    /// The brightest of a few hundred points spread over the picture, from 16 (black) to 235 (white).
+    fn brightest(&mut self) -> Result<u8> {
+        if self.readback.is_none() {
+            self.readback = Some(Self::texture(&self.device, self.size, true)?);
+        }
+        let staging = self.readback.as_ref().unwrap();
+        let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+        let mut most = 0;
+        unsafe {
+            self.context.CopyResource(staging, self.current());
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let (pitch, data) = (m.RowPitch as usize, m.pData as *const u8);
+            for y in (0..24).map(|i| (2 * i + 1) * h / 48) {
+                for x in (0..32).map(|i| (2 * i + 1) * w / 64) {
+                    most = most.max(*data.add(y * pitch + x));
+                }
+            }
+            self.context.Unmap(staging, 0);
+        }
+        Ok(most)
+    }
+
     /// A small JPEG of exactly what is being recorded.
     fn preview(&mut self) -> Result<Vec<u8>> {
         if self.readback.is_none() {
@@ -289,6 +314,7 @@ fn record(
 ) -> Result<End> {
     let (start, fps) = { let b = lock(buffer); (b.start, b.fps) };
     let (mut n, mut resized, mut previewed, opened) = (None::<i64>, None::<i64>, 0, now());
+    let (mut checked, mut dark) = (now(), 0);
     loop {
         if stop.load(Ordering::Relaxed) {
             return Ok(End::Stopped);
@@ -343,6 +369,14 @@ fn record(
             }
             encoder.push(converter.current(), *next)?;
             *next += 1;
+        }
+        // Exclusive fullscreen hides a game from Windows' capture, leaving only black. Say so rather than save dark clips.
+        if t - checked > SECOND * 2 {
+            checked = t;
+            if let Ok(most) = converter.brightest() {
+                dark = if most < 24 { dark + 1 } else { 0 };
+                out.black.store(dark >= 3, Ordering::Relaxed);
+            }
         }
         if out.preview_wanted.load(Ordering::Relaxed) && t - previewed > SECOND / 2 {
             previewed = t;

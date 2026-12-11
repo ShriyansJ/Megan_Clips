@@ -6,24 +6,29 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// Encoders to try, best first. The graphics card's own encoders barely touch a game; the last uses the processor.
-const ENCODERS: [(&str, &[&str]); 5] = [
-    ("hevc_nvenc", &["-preset", "p6", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1", "-rc-lookahead", "32", "-bf", "3", "-b_ref_mode", "middle"]),
+/// Encoders to try, best first, with how to decode for each. The graphics card's own encoders barely touch a game;
+/// the last uses the processor. NVIDIA's p4 is over twice as fast as p6 for the same size, and looks the same
+/// (SSIM 0.988 against 0.989 on VALORANT footage).
+const ENCODERS: [Encoder; 5] = [
+    ("hevc_nvenc", NVIDIA_DECODE, &["-preset", "p4", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1", "-rc-lookahead", "32", "-bf", "3", "-b_ref_mode", "middle"]),
     // Cards older than 2018 can't use B-frames with HEVC.
-    ("hevc_nvenc", &["-preset", "p6", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-rc-lookahead", "32"]),
-    ("hevc_amf", &["-quality", "quality", "-rc", "vbr_peak"]),
-    ("hevc_qsv", &["-preset", "slower"]),
-    ("libx265", &["-preset", "faster", "-x265-params", "log-level=error"]),
+    ("hevc_nvenc", NVIDIA_DECODE, &["-preset", "p4", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-rc-lookahead", "32"]),
+    ("hevc_amf", &[], &["-quality", "quality", "-rc", "vbr_peak"]),
+    ("hevc_qsv", &[], &["-preset", "slower"]),
+    ("libx265", &[], &["-preset", "faster", "-x265-params", "log-level=error"]),
 ];
+/// Decoding on the graphics card too keeps the processor free for the game.
+const NVIDIA_DECODE: &[&str] = &["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"];
 
-type Encoder = (&'static str, &'static [&'static str]);
+/// Name, decoding options, encoding options.
+type Encoder = (&'static str, &'static [&'static str], &'static [&'static str]);
 
 /// The first encoder that works on this PC, found once with a fraction of a second of test picture.
 fn encoder(tools: &Tools) -> Option<Encoder> {
     static FOUND: Mutex<Option<Option<Encoder>>> = Mutex::new(None);
     let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     *found.get_or_insert_with(|| {
-        let works = |(name, args): &Encoder| {
+        let works = |(name, _, args): &Encoder| {
             let mut c = media::command(&tools.ffmpeg);
             c.args(["-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=60:d=0.5", "-pix_fmt", "yuv420p", "-c:v", name]);
             c.args(*args).args(["-b:v", "2000000", "-f", "null", "-"]);
@@ -43,21 +48,56 @@ pub fn bitrate(mbps: u32, width: i64, height: i64, fps: f64) -> u64 {
 
 /// Writes a smaller copy of `src` to `dest` and checks it plays for just as long, with the same sound.
 pub fn compress(tools: &Tools, src: &Path, dest: &Path, mbps: u32) -> Result<()> {
-    let (name, args) = encoder(tools).context("this PC has no HEVC encoder FFmpeg can use")?;
-    let before: Probe = media::probe(tools, src)?;
-    let rate = bitrate(mbps, before.width, before.height, before.fps);
+    let before = media::probe(tools, src)?;
+    encode(tools, src, &before, dest, bitrate(mbps, before.width, before.height, before.fps), None)
+}
+
+/// Re-encodes `src` as HEVC at `rate` bits a second, optionally only from `start` to `end` seconds, frame-accurately.
+/// `src` is only ever read. The result is checked for length, sound tracks and size before this returns.
+pub fn encode(tools: &Tools, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
+    let found = encoder(tools).context("this PC has no HEVC encoder FFmpeg can use")?;
+    // Some videos can't be decoded on the graphics card; those are read by the processor instead.
+    encode_with(tools, found, true, src, before, dest, rate, range).or_else(|e| {
+        if found.1.is_empty() {
+            return Err(e);
+        }
+        tracing::info!("decoding on the processor instead: {e:#}");
+        encode_with(tools, found, false, src, before, dest, rate, range)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
     let mut c = media::command(&tools.ffmpeg);
-    c.args(["-v", "error", "-nostdin", "-y", "-i"]).arg(src);
+    c.args(["-v", "error", "-nostdin", "-y"]);
+    if gpu_decode {
+        c.args(decode);
+    }
+    if let Some((start, _)) = range {
+        c.args(["-ss", &format!("{start:.3}")]); // with re-encoding, this lands on the exact frame
+    }
+    c.arg("-i").arg(src);
+    if let Some((start, end)) = range {
+        c.args(["-t", &format!("{:.3}", end - start)]);
+    }
     c.args(["-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0", "-c:v", name]).args(args);
     c.args(["-b:v", &rate.to_string(), "-maxrate", &(rate * 8 / 5).to_string(), "-bufsize", &(rate * 2).to_string()]);
     // Say which colours these are, as the recorder does, so every player shows them as they were on screen.
     c.args(["-bsf:v", "hevc_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]);
-    c.args(["-fps_mode", "passthrough", "-tag:v", "hvc1", "-c:a", "copy", "-movflags", "+faststart"]).arg(dest);
-    let allowed = Duration::from_secs_f64((before.duration * 4.0).max(120.0));
-    media::run(c, allowed).with_context(|| format!("{name} could not compress the clip"))?;
+    // Sound can only be copied whole; a cut part is encoded again so it starts exactly with the picture.
+    if range.is_some() {
+        c.args(["-c:a", "aac", "-b:a", "192k"]);
+    } else {
+        c.args(["-c:a", "copy"]);
+    }
+    c.args(["-fps_mode", "passthrough", "-tag:v", "hvc1", "-movflags", "+faststart"]).arg(dest);
+    let wanted = range.map_or(before.duration, |(start, end)| end - start);
+    let allowed = Duration::from_secs_f64((wanted * 4.0).max(120.0));
+    media::run(c, allowed).with_context(|| format!("{name} could not encode the clip"))?;
     let after = media::probe(tools, dest)?;
-    if (after.duration - before.duration).abs() > 0.25 || after.audio_tracks != before.audio_tracks || (after.width, after.height) != (before.width, before.height) {
-        bail!("the smaller copy didn't match: {:.2} s became {:.2} s", before.duration, after.duration);
+    let frame = 1.0 / before.fps.max(1.0);
+    if (after.duration - wanted).abs() > 0.25 + frame || after.audio_tracks != before.audio_tracks || (after.width, after.height) != (before.width, before.height) {
+        bail!("the new copy didn't match: expected {wanted:.2} s, got {:.2} s", after.duration);
     }
     Ok(())
 }

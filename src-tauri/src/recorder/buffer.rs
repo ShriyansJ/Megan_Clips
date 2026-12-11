@@ -40,7 +40,10 @@ pub struct Clip {
     fps: i64,
     header: Vec<u8>,
     frames: Vec<Arc<Frame>>,
-    sound: Vec<Vec<(i64, Arc<Vec<i16>>)>>,
+    /// What was playing, then the microphone.
+    sound: [Vec<(i64, Arc<Vec<i16>>)>; 2],
+    /// How loud the microphone is in the mix: 1.0 as recorded.
+    pub mic_volume: f32,
     first_sample: i64,
 }
 
@@ -106,7 +109,8 @@ impl Buffer {
             first_sample: self.sample_at(frames[0].n),
             fps: self.fps,
             header: self.header.clone(),
-            sound: self.tracks.iter().filter(|t| !t.packets.is_empty()).map(|t| t.packets.iter().cloned().collect()).collect(),
+            sound: [0, 1].map(|i| self.tracks[i].packets.iter().cloned().collect()),
+            mic_volume: 1.0,
             frames,
         })
     }
@@ -117,22 +121,30 @@ impl Clip {
         self.frames.len() as f64 / self.fps as f64
     }
 
-    fn picture(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.frames.iter().map(|f| f.data.len()).sum::<usize>() + self.header.len());
-        out.extend_from_slice(&self.header);
-        self.frames.iter().for_each(|f| out.extend_from_slice(&f.data));
-        out
+    /// Writes the picture straight from memory to the file, frame by frame, so a long clip isn't copied first.
+    fn write_picture(&self, path: &Path) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(path)?);
+        out.write_all(&self.header)?;
+        for f in &self.frames {
+            out.write_all(&f.data)?;
+        }
+        out.flush()
     }
 
     /// Every source mixed into one stereo track that is exactly as long as the picture.
-    fn mix(&self) -> Vec<i16> {
+    pub(super) fn mix(&self) -> Vec<i16> {
         let len = (self.frames.len() as i64 * RATE / self.fps * 2) as usize;
         let mut out = vec![0i16; len];
-        for (at, samples) in self.sound.iter().flatten() {
-            let offset = (at - self.first_sample) * 2;
-            let (skip, to) = ((-offset).max(0) as usize, offset.max(0) as usize);
-            for (o, s) in out.iter_mut().skip(to).zip(samples.iter().skip(skip)) {
-                *o = o.saturating_add(*s);
+        for (track, packets) in self.sound.iter().enumerate() {
+            let gain = if track == 1 { self.mic_volume } else { 1.0 };
+            for (at, samples) in packets {
+                let offset = (at - self.first_sample) * 2;
+                let (skip, to) = ((-offset).max(0) as usize, offset.max(0) as usize);
+                for (o, s) in out.iter_mut().skip(to).zip(samples.iter().skip(skip)) {
+                    let s = if gain == 1.0 { *s } else { (f32::from(*s) * gain).clamp(-32768.0, 32767.0) as i16 };
+                    *o = o.saturating_add(s);
+                }
             }
         }
         out
@@ -147,10 +159,10 @@ impl Clip {
         let (video, sound) = (scratch.join("picture.h264"), scratch.join("sound.pcm"));
         let part = dest.with_extension("part.mp4");
         let result = (|| {
-            std::fs::write(&video, self.picture()).context("there was no room to write the clip")?;
+            self.write_picture(&video).context("there was no room to write the clip")?;
             let mut c = media::command(&tools.ffmpeg);
             c.args(["-v", "error", "-nostdin", "-y", "-framerate", &self.fps.to_string(), "-f", "h264", "-i"]).arg(&video);
-            if !self.sound.is_empty() {
+            if self.sound.iter().any(|t| !t.is_empty()) {
                 std::fs::write(&sound, self.mix().iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>())?;
                 c.args(["-f", "s16le", "-ar", &RATE.to_string(), "-ac", "2", "-i"]).arg(&sound);
                 c.args(["-c:a", "aac", "-b:a", "192k"]);
@@ -215,5 +227,19 @@ mod tests {
         assert_eq!(m.len(), 3 * 48_000 * 2);
         let at = |ms: usize| m[ms * 96 + 2];
         assert_eq!((at(999), at(1005), at(1015), at(1021), at(2005), at(2011)), (0, 100, 200, 0, i16::MAX, 0));
+    }
+
+    #[test]
+    fn the_microphone_can_be_turned_up_or_down() {
+        let mut b = filled(5, 3);
+        b.push_sound(0, SECOND, vec![1000; 960]);
+        b.push_sound(1, SECOND, vec![3000; 960]);
+        let mut c = b.take(5).unwrap();
+        let at_one_second = |c: &Clip| c.mix()[48_000 * 2 + 10];
+        assert_eq!(at_one_second(&c), 4000);
+        c.mic_volume = 2.0;
+        assert_eq!(at_one_second(&c), 7000);
+        c.mic_volume = 20.0; // far too loud: held at the top rather than wrapping round
+        assert_eq!(at_one_second(&c), i16::MAX);
     }
 }

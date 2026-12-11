@@ -35,6 +35,9 @@ pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
         let saved = save(&core, seconds).unwrap_or_else(|e| {
             tracing::warn!("clip not saved: {e:#}");
             chime(&core, false);
+            if core.settings().clip.notice {
+                super::notice::show("Clip not saved", &format!("{e:#}"), false);
+            }
             Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, error: Some(format!("{e:#}")) }
         });
         let _ = core.app.emit("clip-saved", &saved);
@@ -51,8 +54,13 @@ fn save(core: &Arc<Core>, seconds: u32) -> Result<Saved> {
     };
     let tools = core.tools().context("FFmpeg is needed to save clips, and wasn't found")?;
     std::thread::sleep(Duration::from_millis(150)); // let the frames up to the key press finish encoding
-    let clip = lock(&buffer).take(i64::from(seconds)).context("Clipping has only just started. Try again in a second")?;
+    let mut clip = lock(&buffer).take(i64::from(seconds)).context("Clipping has only just started. Try again in a second")?;
+    clip.mic_volume = core.settings().clip.mic_volume as f32 / 100.0;
     chime(core, true); // as soon as the moment is safe, not when the file is done
+    if core.settings().clip.notice {
+        let what = if window { format!(" of {name}") } else { String::new() };
+        super::notice::show("Clip saved", &format!("The last {}{what}", super::length(clip.seconds().round() as u32)), true);
+    }
     let folder = ensure_folder(core)?;
     let mut turn = lock(&ONE_AT_A_TIME);
     *turn += 1;

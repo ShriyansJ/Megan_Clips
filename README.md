@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## Use it
 
-Build the installer (below) or run `src-tauri/target/release/bundle/nsis/MEGAN_0.1.0_x64-setup.exe`, choose your clips
+Download `MEGAN_1.0.0_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest) (or build it, below), choose your clips
 folder, then install the AI model from **AI Processing**. That is a one-time 610 MB download from Hugging Face and the only
 time MEGAN uses the network.
 
@@ -23,7 +23,12 @@ the game you're playing by itself, or follows one app or a whole screen. **Alt+F
 **Alt+F12** save the last 15 seconds, 30 seconds, 1 minute and 2 minutes to `Videos\MEGAN Clips` and add them to the
 library. Change the keys under **Hotkeys** and type in any length from 5 seconds to 10 minutes; all four come from one
 recording, so only the longest is kept in memory. Each clip is then compressed to HEVC on the graphics card (about 45 MB a
-minute at 1080p60 instead of 150 MB), and only the finished file lands in your clips folder. **Saved Clips** lists what you've recorded, and **Clip Settings** has quality, sound and where clips go. Close the
+minute at 1080p60 instead of 150 MB), and only the finished file lands in your clips folder. A small "Clip saved" card shows in the corner of
+your screen, and is never in a clip. If the picture stays black, which usually means exclusive fullscreen, the Recorder
+says so.
+
+**Trim.** Press **T** or the scissors in the viewer, drag the ends on the filmstrip (or press **I** and **O** at the
+playhead), and save. The trimmed copy is cut to the exact frame and goes in your clips folder; the original isn't touched. **Saved Clips** lists what you've recorded, and **Clip Settings** has quality, sound, which microphone to record and how loud, and where clips go. Close the
 window and it carries on from the icon by the clock. It needs a graphics card with a video encoder, which nearly all have.
 
 **Make it yours.** Settings → Appearance changes the app's name and picture, in the app and on the taskbar. Shortcuts and

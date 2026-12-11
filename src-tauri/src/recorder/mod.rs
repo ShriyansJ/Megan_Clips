@@ -2,7 +2,8 @@
 mod apps;
 mod audio;
 mod buffer;
-mod compress;
+pub(crate) mod compress;
+mod notice;
 mod encoder;
 mod save;
 mod video;
@@ -83,7 +84,13 @@ pub struct ClipSettings {
     pub compress: u32,
     pub sound: Sound,
     pub mic: bool,
+    /// Windows' id for the microphone to record; empty for whichever Windows uses.
+    pub mic_device: Option<String>,
+    /// How loud your microphone is in clips, in percent.
+    pub mic_volume: u32,
     pub chime: bool,
+    /// A small card in the corner of the screen when a clip is saved.
+    pub notice: bool,
     /// Closing the window leaves clipping on, in the notification area.
     pub keep_running: bool,
     pub folder: Option<String>,
@@ -108,7 +115,10 @@ impl Default for ClipSettings {
             compress: 6,
             sound: Sound::Everything,
             mic: false,
+            mic_device: None,
+            mic_volume: 100,
             chime: true,
+            notice: true,
             keep_running: true,
             folder: None,
             always: vec![],
@@ -149,6 +159,7 @@ impl ClipSettings {
         self.fps = if [30, 60, 120].contains(&self.fps) { self.fps } else { 60 };
         self.height = if self.height == 0 { 0 } else { self.height.clamp(480, 4320) };
         self.quality = self.quality.clamp(4, 80);
+        self.mic_volume = self.mic_volume.min(400);
         self.compress = if self.compress == 0 { 0 } else { self.compress.clamp(2, 30) };
         self
     }
@@ -171,6 +182,8 @@ pub struct Status {
     encoder: Option<String>,
     sound_trouble: Option<String>,
     mic_trouble: Option<String>,
+    /// The picture has been completely black for a while, which usually means exclusive fullscreen.
+    black: bool,
     /// One for each hotkey.
     hotkey_trouble: Vec<Option<String>>,
 }
@@ -179,7 +192,7 @@ pub struct Status {
 struct Plan {
     params: Params,
     sound: Option<audio::Source>,
-    mic: bool,
+    mic: Option<audio::Source>,
     name: String,
     exe: Option<String>,
 }
@@ -230,7 +243,7 @@ impl Session {
                 *lock(&ended) = Some(end);
             })
         }];
-        for (track, source) in [(0, plan.sound), (1, plan.mic.then_some(audio::Source::Microphone))] {
+        for (track, source) in [(0, plan.sound.clone()), (1, plan.mic.clone())] {
             if let Some(source) = source {
                 let (buffer, trouble, stop) = (buffer.clone(), trouble[track].clone(), stop.clone());
                 threads.push(std::thread::spawn(move || audio::run(source, track, &buffer, &trouble, &stop)));
@@ -265,7 +278,7 @@ fn decide(s: &ClipSettings, current: Option<&Plan>) -> Want {
             Sound::App => Some(pid.map_or(audio::Source::Everything, audio::Source::App)),
             Sound::Everything => Some(audio::Source::Everything),
         };
-        Want::Record(Plan { params: Params { source, fps: s.fps, height: s.height, quality: s.quality * 1_000_000 }, sound, mic: s.mic, name, exe })
+        Want::Record(Plan { params: Params { source, fps: s.fps, height: s.height, quality: s.quality * 1_000_000 }, sound, mic: s.mic.then(|| audio::Source::Microphone(s.mic_device.clone())), name, exe })
     };
     if s.mode == Mode::Screen {
         let screens = apps::screens();
@@ -357,6 +370,7 @@ fn supervise(core: &Arc<Core>) {
                         if let Some((w, h, encoder)) = lock(&x.output.size).clone() {
                             (status.width, status.height, status.encoder) = (w, h, Some(encoder));
                         }
+                        status.black = x.output.black.load(Ordering::Relaxed);
                     }
                     (status.sound_trouble, status.mic_trouble) = (lock(&x.trouble[0]).clone(), lock(&x.trouble[1]).clone());
                 }
@@ -427,6 +441,7 @@ pub fn preview(core: &Core) -> Option<Vec<u8>> {
 pub struct Choices {
     apps: Vec<apps::App>,
     screens: Vec<apps::Screen>,
+    mics: Vec<audio::Mic>,
 }
 
 pub fn choices(core: &Core) -> Choices {
@@ -434,7 +449,7 @@ pub fn choices(core: &Core) -> Choices {
     let mut apps = apps::windows(&s.always, &s.never);
     let mut seen = std::collections::HashSet::new();
     apps.retain(|a| seen.insert(a.exe.to_lowercase())); // one entry per program: its frontmost window
-    Choices { apps, screens: apps::screens() }
+    Choices { apps, screens: apps::screens(), mics: audio::mics() }
 }
 
 // ---------------------------------------------------------------- hotkeys

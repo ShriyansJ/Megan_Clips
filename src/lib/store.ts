@@ -109,11 +109,14 @@ let toastId = 0;
 /** Tells you about a clip you just saved. Clicking it opens the clip, once the library has it. */
 function saved(s: SavedClip) {
   if (!s.path) return toast(s.error ?? "The clip could not be saved", "bad");
-  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`} (${bytes(s.bytes)})`, "ok", () => {
-    const clip = get().clips.find((c) => c.path.toLowerCase() === s.path!.toLowerCase());
-    go({ page: "clip-saved" });
-    if (clip) openViewer(clip.id, [clip.id]);
-  });
+  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`} (${bytes(s.bytes)})`, "ok", () => openMade(s.path!));
+}
+
+/** Opens a clip MEGAN just made, if the library has found it yet, on the page that lists what you've made. */
+export function openMade(path: string) {
+  const clip = get().clips.find((c) => c.path.toLowerCase() === path.toLowerCase());
+  go({ page: "clip-saved" });
+  if (clip) openViewer(clip.id, [clip.id]);
 }
 
 export function toast(text: string, tone: Toast["tone"] = "ok", open?: () => void) {
