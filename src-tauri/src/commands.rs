@@ -108,8 +108,7 @@ pub fn export_for_discord(core: Ctx, id: i64, start: Option<f64>, end: Option<f6
 /// Only for copies MEGAN made for Discord.
 fn discord_file(core: &Core, path: &Path) -> anyhow::Result<PathBuf> {
     let path = path.canonicalize().context("that copy is no longer there")?;
-    let folder = crate::discord::folder(core).canonicalize().context("that copy is no longer there")?;
-    if !path.starts_with(&folder) {
+    if !crate::discord::folders(core).iter().filter_map(|f| f.canonicalize().ok()).any(|f| path.starts_with(f)) {
         return Err(anyhow!("that isn't a copy MEGAN made for Discord"));
     }
     Ok(path)
@@ -172,6 +171,10 @@ pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<(
     let new = Settings { logo_image: old.logo_image.clone(), hero_image: old.hero_image.clone(), ..settings.sanitise() };
     if new == old {
         return Ok(());
+    }
+    if let Some(chosen) = new.clip.folder.as_deref().filter(|f| old.clip.folder.as_deref() != Some(*f)) {
+        let chosen = Path::new(chosen); // checked before it's kept, so a folder Windows won't let us use is never saved
+        recorder::usable(chosen).map_err(|e| anyhow!(recorder::why_not(chosen, &e)))?;
     }
     new.save(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = new.clone();
@@ -293,6 +296,12 @@ pub fn cancel_model_download(core: Ctx) {
 }
 
 // ---------------------------------------------------------------- folders
+
+/// For someone with no clips yet: makes the folder clips are saved to and adds it to the library.
+#[tauri::command(async)]
+pub fn make_clips_folder(core: Ctx) -> Reply<PathBuf> {
+    Ok(recorder::ensure_folder(&core)?)
+}
 
 #[tauri::command(async)]
 pub fn add_folder(core: Ctx, path: String) -> Reply {

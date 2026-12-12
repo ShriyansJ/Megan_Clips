@@ -133,3 +133,30 @@ fn real_mic() {
     std::fs::write(&wav, out).unwrap();
     println!("saved {:.1} s to {wav}", clip.seconds());
 }
+
+#[test]
+fn a_folder_windows_wont_allow_is_skipped_for_the_next() {
+    let root = std::env::temp_dir().join(format!("megan-usable-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("a file");
+    std::fs::write(&file, b"").unwrap();
+    let blocked = file.join("MEGAN Clips"); // can't be made inside a file
+    let next = root.join("home").join("MEGAN Clips");
+    let (dir, why) = first_usable(&[blocked.clone(), next.clone()]).unwrap();
+    assert_eq!(dir, next);
+    assert!(dir.is_dir() && std::fs::read_dir(&dir).unwrap().next().is_none(), "the check leaves nothing behind");
+    assert!(why.unwrap().contains(&blocked.display().to_string()), "says which folder");
+    assert!(first_usable(&[blocked]).is_err());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn problems_are_explained() {
+    let dir = Path::new("C:\\Users\\A\\Videos\\MEGAN Clips");
+    let said = |code| why_not(dir, &std::io::Error::from_raw_os_error(code));
+    assert!(said(2).contains("Controlled folder access"));
+    assert!(said(5).contains("Ransomware protection"));
+    assert!(said(112).contains("is full"));
+    assert!(said(123).contains("Choose another folder"));
+}

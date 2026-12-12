@@ -172,8 +172,8 @@ export function Toasts() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-5 bottom-5 z-[60] flex flex-col items-end gap-2">
       {toasts.map((t) => (
-        <button key={t.id} onClick={() => { dismiss(t.id); t.open?.(); }} className="pop pointer-events-auto flex max-w-md animate-in items-center gap-2.5 px-3.5 py-2.5 text-left">
-          <span className={`size-2 shrink-0 rounded-full ${t.tone === "bad" ? "bg-bad" : "bg-good"}`} />{t.text}{t.open && <span className="font-medium text-accent">Open</span>}
+        <button key={t.id} onClick={() => { dismiss(t.id); t.open?.(); }} className="pop pointer-events-auto flex max-w-md animate-in [overflow-wrap:anywhere] items-center gap-2.5 px-3.5 py-2.5 text-left">
+          <span className={`size-2 shrink-0 rounded-full ${t.tone === "bad" ? "bg-bad" : "bg-good"}`} /><span className="min-w-0">{t.text}</span>{t.open && <span className="font-medium text-accent">Open</span>}
         </button>
       ))}
     </div>

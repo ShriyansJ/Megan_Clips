@@ -12,7 +12,7 @@ use crate::state::{lock, Core};
 use anyhow::{anyhow, Result};
 use buffer::Buffer;
 pub use buffer::RECORDER;
-pub use save::{ensure_folder, folder, save_in_background};
+pub use save::{default_folders, ensure_folder, first_usable, folder, save_in_background, usable, why_not};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};

@@ -11,14 +11,15 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.1.1_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.1.3_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
    you: it's the only way back in if you forget your password. The account is kept on this PC and never uploaded. Tick
    **Keep me signed in** if you don't want to type your password each time.
 3. **Add your clips.** Click **Choose clips folders**. Hold **Ctrl** to pick several at once. MEGAN reads the videos in
-   all of them and makes thumbnails; it never moves, renames or changes them. Add more later in **Settings**.
+   all of them and makes thumbnails; it never moves, renames or changes them. Add more later in **Settings**. No clips
+   yet? Click **Make a clips folder** and MEGAN sets one up for the clips you record.
 4. **Let the AI sort them (optional).** Open **AI Processing** and install the model, a one-time 610 MB download from
    Hugging Face. Clips are then sorted by game on your own PC. Check the ones marked for review.
 5. **Browse and organise.** Search, filter by game, heart your favourites and group clips into **Collections**. Click a
@@ -38,6 +39,8 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
    **Clip Settings** has quality, frame rate, sound, which microphone to use and how loud, compression and where clips go.
 8. **Trim a clip.** Open it, press **T** (or the scissors), drag the two ends on the strip under the video, and click
    **Save trimmed copy**. The original stays as it was.
+   **Post it on Discord.** Press **D** (or the paper plane), pick your upload limit, and MEGAN makes a copy that fits and
+   copies it for you: press **Ctrl+V** in Discord to attach it.
 9. **Keep it running.** Closing the window while clipping is on keeps MEGAN in the tray by the clock, so the hotkeys
    still work. Right-click the tray icon to save a clip or quit.
 10. **Stay up to date.** When a new version is out, the sidebar says so. Click **Update**, and MEGAN installs it and opens
@@ -47,6 +50,9 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. If the
 Recorder says the picture is black, the game is in exclusive fullscreen; switch it to borderless or windowed.
+If MEGAN says Windows won't let it save in a folder, Windows Security's Controlled folder access is blocking it: allow
+MEGAN under Virus & threat protection → Ransomware protection, or choose another folder in **Clip Settings**. If you
+haven't chosen a folder, MEGAN saves to `MEGAN Clips` in your user folder instead.
 Your account locks MEGAN's window; it doesn't encrypt your videos or library files, which anyone signed in to your
 Windows account can still open.
 

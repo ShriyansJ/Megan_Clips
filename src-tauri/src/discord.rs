@@ -1,8 +1,8 @@
 //! Copies of clips small enough to post on Discord: 10 MB without Nitro, 50 MB with Nitro Basic, 500 MB with Nitro.
 //!
 //! The picture is H.264, which Discord plays inside the chat on every device (HEVC often won't play there).
-//! The original is only ever read. Copies go in `Videos\MEGAN for Discord`, outside your clips folders, so they
-//! don't turn up in the library twice.
+//! The original is only ever read. Copies go in `Videos\MEGAN for Discord` (or your user folder, if Windows won't
+//! let MEGAN write in Videos), outside your clips folders, so they don't turn up in the library twice.
 use crate::media::{self, Probe, Tools};
 use crate::state::Core;
 use anyhow::{bail, Context, Result};
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 pub const LIMITS_MB: [u32; 3] = [10, 50, 500];
 /// Discord counts a megabyte as a million bytes. A little is kept back for the MP4's own bookkeeping.
@@ -121,8 +121,9 @@ fn source(core: &Core, id: i64, range: Option<(f64, f64)>) -> Result<(PathBuf, P
     Ok((src, probe, (start, end)))
 }
 
-pub fn folder(core: &Core) -> PathBuf {
-    core.app.path().video_dir().or_else(|_| core.app.path().home_dir()).unwrap_or_else(|_| core.data.clone()).join("MEGAN for Discord")
+/// Every place a copy can go, best first.
+pub fn folders(core: &Core) -> Vec<PathBuf> {
+    crate::recorder::default_folders(core, "MEGAN for Discord")
 }
 
 /// Makes the copy, then puts it on the clipboard so Ctrl+V in Discord attaches it.
@@ -134,8 +135,7 @@ pub fn export(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u3
     if !plan.fits {
         bail!("That's too long to look good in {limit_mb} MB. Trim it to {} or less, or choose a bigger size.", crate::recorder::length(plan.longest_seconds as u32));
     }
-    let dir = folder(core);
-    std::fs::create_dir_all(&dir).with_context(|| format!("{} could not be used", dir.display()))?;
+    let (dir, _) = crate::recorder::first_usable(&folders(core))?;
     let dest = free_name(&dir, &stem(&src));
     let part = dest.with_extension("part.mp4");
     let encoder = encoder(&tools).context("this PC has no H.264 encoder FFmpeg can use")?;

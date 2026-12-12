@@ -36,7 +36,8 @@ pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
             tracing::warn!("clip not saved: {e:#}");
             chime(&core, false);
             if core.settings().clip.notice {
-                super::notice::show("Clip not saved", &format!("{e:#}"), false);
+                let why = format!("{e:#}"); // the card has one line; the window shows all of it
+                super::notice::show("Clip not saved", if why.chars().count() > 44 { "Open MEGAN to see why" } else { &why }, false);
             }
             Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, error: Some(format!("{e:#}")) }
         });
@@ -56,12 +57,12 @@ fn save(core: &Arc<Core>, seconds: u32) -> Result<Saved> {
     std::thread::sleep(Duration::from_millis(150)); // let the frames up to the key press finish encoding
     let mut clip = lock(&buffer).take(i64::from(seconds)).context("Clipping has only just started. Try again in a second")?;
     clip.mic_volume = core.settings().clip.mic_volume as f32 / 100.0;
+    let folder = ensure_folder(core)?; // before saying it's saved
     chime(core, true); // as soon as the moment is safe, not when the file is done
     if core.settings().clip.notice {
         let what = if window { format!(" of {name}") } else { String::new() };
         super::notice::show("Clip saved", &format!("The last {}{what}", super::length(clip.seconds().round() as u32)), true);
     }
-    let folder = ensure_folder(core)?;
     let mut turn = lock(&ONE_AT_A_TIME);
     *turn += 1;
     let stem = format!("{} {}", file_name(&name), pressed.format("%Y-%m-%d %H-%M-%S"));
@@ -92,13 +93,14 @@ fn smaller(tools: &Tools, full: &Path, dest: &Path, mbps: u32) -> Result<()> {
     let part = dest.with_extension("part.mp4");
     let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
     match compress::compress(tools, full, &part, mbps) {
-        Ok(()) if size(&part) < size(full) / 20 * 19 => return std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder"),
+        Ok(()) if size(&part) < size(full) / 20 * 19 => return std::fs::rename(&part, dest).map_err(|e| anyhow::anyhow!(why_not(dest.parent().unwrap_or(dest), &e))),
         Ok(()) => tracing::info!("compressing didn't make the clip smaller, so it's kept as recorded"),
         Err(e) => tracing::warn!("clip kept full size: {e:#}"),
     }
     let _ = std::fs::remove_file(&part); // only ever our own unfinished file
-    std::fs::copy(full, &part).context("there was no room to save the clip")?;
-    std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder")
+    let folder = dest.parent().unwrap_or(dest);
+    std::fs::copy(full, &part).map_err(|e| anyhow::anyhow!(why_not(folder, &e)))?;
+    std::fs::rename(&part, dest).map_err(|e| anyhow::anyhow!(why_not(folder, &e)))
 }
 
 /// Window titles can hold anything; file names cannot.
@@ -113,21 +115,95 @@ pub(super) fn file_name(title: &str) -> String {
     }
 }
 
+/// Where clips go: the folder you chose, or else `Videos\MEGAN Clips`.
 pub fn folder(core: &Core) -> PathBuf {
-    core.settings().clip.folder.map(PathBuf::from).unwrap_or_else(|| {
-        core.app.path().video_dir().or_else(|_| core.app.path().home_dir()).unwrap_or_else(|_| core.data.clone()).join("MEGAN Clips")
-    })
+    core.settings().clip.folder.map(PathBuf::from).unwrap_or_else(|| default_folders(core, "MEGAN Clips")[0].clone())
 }
 
-/// Makes the clips folder and puts it in the library, so new clips turn up by themselves.
+/// Where MEGAN makes a folder of its own, best first. Windows Security's Controlled folder access often guards
+/// Videos (it reports the block as "file not found"), but not your user folder, so that comes next.
+pub fn default_folders(core: &Core, name: &str) -> Vec<PathBuf> {
+    let path = core.app.path();
+    let mut out: Vec<PathBuf> = [path.video_dir(), path.home_dir()].into_iter().flatten().map(|d| d.join(name)).collect();
+    out.push(core.data.join(name)); // MEGAN's own folder is always writable
+    out.dedup();
+    out
+}
+
+/// The first of `folders` that MEGAN can make and write in, with why the first choice couldn't be used.
+pub fn first_usable(folders: &[PathBuf]) -> Result<(PathBuf, Option<String>)> {
+    let mut first_problem = None;
+    for dir in folders {
+        match usable(dir) {
+            Ok(()) => return Ok((dir.clone(), first_problem)),
+            Err(e) => {
+                tracing::warn!("{} can't be used: {e}", dir.display());
+                first_problem.get_or_insert_with(|| why_not(dir, &e));
+            }
+        }
+    }
+    Err(anyhow::anyhow!(first_problem.unwrap_or_else(|| "there's nowhere to save".into())))
+}
+
+/// Makes `dir` if needed and checks a file can really be written there, once per folder each run.
+pub fn usable(dir: &Path) -> std::io::Result<()> {
+    static CHECKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    if lock(&CHECKED).iter().any(|d| d == dir) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    let probe = dir.join(format!(".megan-check-{}", std::process::id()));
+    std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&probe)?;
+    let _ = std::fs::remove_file(&probe); // only ever our own empty file
+    lock(&CHECKED).push(dir.to_owned());
+    Ok(())
+}
+
+/// What to tell you when `dir` can't be written to.
+pub fn why_not(dir: &Path, e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        // Windows Security's Controlled folder access gives "file not found" or "access denied".
+        Some(2 | 3 | 5) => format!(
+            "Windows won't let MEGAN save in {}. If Controlled folder access is on in Windows Security, allow MEGAN under Virus & threat protection > Ransomware protection, or choose another folder in Clip Settings",
+            dir.display()
+        ),
+        Some(39 | 112) => format!("{} is full. Free up some space or choose another folder in Clip Settings", dir.display()),
+        _ => format!("{} can't be used ({e}). Choose another folder in Clip Settings", dir.display()),
+    }
+}
+
+/// Makes the clips folder and puts it in the library, so new clips turn up by themselves. If you haven't chosen a
+/// folder and `Videos\MEGAN Clips` can't be written to, one in your user folder is used and remembered instead.
 pub fn ensure_folder(core: &Arc<Core>) -> Result<PathBuf> {
-    let dir = folder(core);
-    std::fs::create_dir_all(&dir).with_context(|| format!("the clips folder {} could not be used", dir.display()))?;
+    let dir = match core.settings().clip.folder.map(PathBuf::from) {
+        Some(chosen) => {
+            usable(&chosen).map_err(|e| anyhow::anyhow!(why_not(&chosen, &e)))?;
+            chosen
+        }
+        None => {
+            let (dir, problem) = first_usable(&default_folders(core, "MEGAN Clips"))?;
+            if let Some(problem) = problem {
+                tracing::info!("saving clips in {} instead: {problem}", dir.display());
+                remember_folder(core, &dir)?;
+            }
+            dir
+        }
+    };
     let covered = db::folders(&core.db.lock())?.iter().any(|f| f.enabled && is_inside(&dir, Path::new(&f.path)));
     if !covered {
         crate::library::add_folders(core, &[dir.to_string_lossy().into_owned()])?;
     }
     Ok(dir)
+}
+
+/// Keeps the folder clips went to, so they don't move if Videos becomes writable later, and Clip Settings shows it.
+fn remember_folder(core: &Core, dir: &Path) -> Result<()> {
+    let mut settings = core.settings();
+    settings.clip.folder = Some(dir.to_string_lossy().into_owned());
+    settings.save(&core.db.lock())?;
+    *core.settings.write().unwrap_or_else(|e| e.into_inner()) = settings;
+    core.app_changed();
+    Ok(())
 }
 
 pub(super) fn is_inside(dir: &Path, root: &Path) -> bool {
