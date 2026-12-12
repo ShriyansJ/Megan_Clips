@@ -35,7 +35,7 @@ pub enum Source {
 pub struct Params {
     pub source: Source,
     pub fps: u32,
-    /// Tallest picture to record; 0 keeps the original size.
+    /// How tall the clip is, whatever size the game runs at; 0 keeps the game's own size.
     pub height: u32,
     /// Bits per second for 1080p at 60 frames; other sizes scale from it.
     pub quality: u32,
@@ -93,6 +93,13 @@ fn content(hwnd: HWND, whole: (i32, i32)) -> RECT {
 
 fn even(v: f64) -> u32 {
     ((v / 2.0).round() as u32 * 2).max(64)
+}
+
+/// The clip's size for a picture `w` × `h`: exactly `height` tall in the same shape, scaled down or up, or the picture's
+/// own size for 0. A game running below the screen's resolution still gives the size you chose, not a smaller clip.
+pub fn clip_size(w: f64, h: f64, height: u32) -> (u32, u32) {
+    let k = if height > 0 { f64::from(height) / h } else { 1.0 };
+    (even(w * k), even(h * k))
 }
 
 /// Turns captured pictures into the NV12 the encoder wants, scaled and in the right colours, without leaving the graphics card.
@@ -278,8 +285,7 @@ pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) 
         if w < 64.0 || h < 64.0 {
             bail!("this window is too small to record");
         }
-        let k = if p.height > 0 { (f64::from(p.height) / h).min(1.0) } else { 1.0 };
-        let size = (even(w * k), even(h * k));
+        let size = clip_size(w, h, p.height);
         let format = Format { width: size.0, height: size.1, fps: p.fps, bitrate: bitrate(size.0, size.1, p.fps, p.quality) };
 
         let mut encoder = Encoder::new(&device, &format)?;

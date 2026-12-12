@@ -40,6 +40,9 @@ pub struct Clip {
     fps: i64,
     header: Vec<u8>,
     frames: Vec<Arc<Frame>>,
+    /// Frames before the moment the clip starts. A clip has to begin on a key frame, and there's one a second, so these
+    /// are written to decode from but hidden from players, which makes the clip exactly as long as you asked.
+    lead: usize,
     /// What was playing, then the microphone.
     sound: [Vec<(i64, Arc<Vec<i16>>)>; 2],
     /// How loud the microphone is in the mix: 1.0 as recorded.
@@ -98,15 +101,19 @@ impl Buffer {
             + self.tracks.iter().flat_map(|t| &t.packets).map(|(_, s)| s.len() * 2).sum::<usize>()
     }
 
-    /// Everything from the key frame at least `seconds` ago. Cheap: the pictures and sound are shared, not copied.
+    /// Exactly the last `seconds`, or everything there is. Cheap: the pictures and sound are shared, not copied.
     pub fn take(&self, seconds: i64) -> Option<Clip> {
         let last = self.frames.back()?.n;
+        let want = last + 1 - seconds.min(self.seconds) * self.fps;
         let keys = || self.frames.iter().enumerate().filter(|(_, f)| f.key);
-        let from = keys().filter(|(_, f)| f.n <= last + 1 - seconds.min(self.seconds) * self.fps).last().or_else(|| keys().next())?.0;
+        let from = keys().filter(|(_, f)| f.n <= want).last().or_else(|| keys().next())?.0;
         let frames: Vec<_> = self.frames.iter().skip(from).cloned().collect();
+        let lead = frames.iter().take_while(|f| f.n < want).count();
+        let shown = frames[lead].n;
         Some(Clip {
-            began: self.start + frames[0].n * SECOND / self.fps,
-            first_sample: self.sample_at(frames[0].n),
+            began: self.start + shown * SECOND / self.fps,
+            first_sample: self.sample_at(shown),
+            lead,
             fps: self.fps,
             header: self.header.clone(),
             sound: [0, 1].map(|i| self.tracks[i].packets.iter().cloned().collect()),
@@ -117,8 +124,9 @@ impl Buffer {
 }
 
 impl Clip {
+    /// How long it plays for, not counting the frames before its start.
     pub fn seconds(&self) -> f64 {
-        self.frames.len() as f64 / self.fps as f64
+        (self.frames.len() - self.lead) as f64 / self.fps as f64
     }
 
     /// Writes the picture straight from memory to the file, frame by frame, so a long clip isn't copied first.
@@ -132,9 +140,9 @@ impl Clip {
         out.flush()
     }
 
-    /// Every source mixed into one stereo track that is exactly as long as the picture.
+    /// Every source mixed into one stereo track that is exactly as long as the picture that plays.
     pub(super) fn mix(&self) -> Vec<i16> {
-        let len = (self.frames.len() as i64 * RATE / self.fps * 2) as usize;
+        let len = ((self.frames.len() - self.lead) as i64 * RATE / self.fps * 2) as usize;
         let mut out = vec![0i16; len];
         for (track, packets) in self.sound.iter().enumerate() {
             let gain = if track == 1 { self.mic_volume } else { 1.0 };
@@ -167,8 +175,11 @@ impl Clip {
                 c.args(["-f", "s16le", "-ar", &RATE.to_string(), "-ac", "2", "-i"]).arg(&sound);
                 c.args(["-c:a", "aac", "-b:a", "192k"]);
             }
-            // Say which colours these are, so every player shows them as they were on screen.
-            c.args(["-c:v", "copy", "-bsf:v", "h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]);
+            // The frames before the start go before zero, so the MP4 marks them to decode from but not to show. Then say which
+            // colours these are, so every player shows them as they were on screen.
+            let lead = if self.lead > 0 { format!("setts=pts=PTS-{0}/({1}*TB):dts=DTS-{0}/({1}*TB),", self.lead, self.fps) } else { String::new() };
+            let filters = format!("{lead}h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1");
+            c.args(["-c:v", "copy", "-bsf:v", &filters]);
             c.args(["-movflags", "+faststart", "-metadata", &format!("creation_time={}", began.format("%Y-%m-%dT%H:%M:%S%.3fZ"))]);
             if window {
                 c.args(["-metadata", &format!("title={title}"), "-metadata", &format!("artist={RECORDER}")]);
@@ -201,7 +212,7 @@ mod tests {
         let b = filled(5, 60);
         assert!((5.0..=7.0).contains(&b.held()), "{}", b.held());
         let c = b.take(5).unwrap();
-        assert!(c.frames[0].key && (5.0..6.0).contains(&c.seconds()));
+        assert!(c.frames[0].key && c.seconds() == 5.0);
         assert_eq!(filled(30, 4).take(30).unwrap().seconds(), 4.0); // asked for more than there is
         assert!(Buffer::new(0, 60, 5).take(5).is_none());
     }
@@ -209,10 +220,22 @@ mod tests {
     #[test]
     fn each_hotkey_takes_its_own_length_from_the_same_recording() {
         let b = filled(120, 200);
-        for (asked, from) in [(15, 15.0), (30, 30.0), (60, 60.0), (120, 120.0), (300, 120.0)] {
+        for (asked, plays) in [(15, 15.0), (30, 30.0), (60, 60.0), (120, 120.0), (300, 120.0)] {
             let c = b.take(asked).unwrap();
-            assert!(c.frames[0].key && (from..from + 1.0).contains(&c.seconds()), "{asked}: {}", c.seconds());
+            assert!(c.frames[0].key && c.seconds() == plays, "{asked}: {}", c.seconds());
         }
+    }
+
+    #[test]
+    fn a_clip_is_exactly_as_long_as_asked_wherever_the_key_frames_fall() {
+        // Pressed 0.4 s after a key frame: the clip decodes from the key frame before, and hides what comes before its start.
+        let mut b = Buffer::new(0, 60, 30);
+        (0..(40 * 60 + 24)).for_each(|n| b.push_frame(Frame { n, key: n % 60 == 0, data: vec![0; 10] }));
+        let c = b.take(30).unwrap();
+        assert!(c.frames[0].key);
+        assert_eq!((c.lead, c.seconds()), (24, 30.0)); // 0.4 s of frames before the start
+        assert_eq!(c.began, (40 * 60 + 24 - 30 * 60) * SECOND / 60);
+        assert_eq!(c.mix().len(), 30 * 48_000 * 2);
     }
 
     #[test]

@@ -160,3 +160,13 @@ fn problems_are_explained() {
     assert!(said(112).contains("is full"));
     assert!(said(123).contains("Choose another folder"));
 }
+
+#[test]
+fn clips_are_the_size_you_chose_whatever_the_game_runs_at() {
+    use video::clip_size;
+    assert_eq!(clip_size(2560.0, 1440.0, 1080), (1920, 1080)); // bigger: scaled down
+    assert_eq!(clip_size(1280.0, 720.0, 1080), (1920, 1080)); // smaller: scaled up, not left small
+    assert_eq!(clip_size(1536.0, 864.0, 720), (1280, 720));
+    assert_eq!(clip_size(1280.0, 960.0, 1080), (1440, 1080)); // 4:3 keeps its shape
+    assert_eq!(clip_size(1366.0, 768.0, 0), (1366, 768)); // "Same as the game"
+}
