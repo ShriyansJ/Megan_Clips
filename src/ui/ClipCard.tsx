@@ -4,6 +4,7 @@ import { fileUrl, type Clip } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, date } from "../lib/format";
 import { openViewer, select, setFavourite, useGameMap, useStore } from "../lib/store";
 import { Dot, gameColour } from "./bits";
+import { RecycleButton } from "./Recycle";
 
 export const thumbUrl = (cache: string, key: string) => fileUrl(`${cache}\\thumbs\\${key}.jpg`);
 /** Frames in each filmstrip, side by side in one picture. The same as `STRIP_FRAMES` in media.rs. */
@@ -161,6 +162,7 @@ export const ClipCard = memo(function ClipCard({ clip, list, note, at }: { clip:
         <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.04]"><ClipMedia clip={clip} /></div>
         <div className="absolute top-2 left-2"><Pick clip={clip} list={list} selected={selected} show={hasSelection} /></div>
         <Fav clip={clip} className={`chip-on-media absolute top-2 right-2 size-7 !p-0 transition-opacity hover:bg-black ${clip.favourite ? "" : reveal}`} />
+        {!hasSelection && <RecycleButton id={clip.id} size={14} className={`chip-on-media absolute top-2 right-10 size-7 !p-0 transition-opacity hover:bg-black ${reveal}`} />}
         {clip.duration != null && <span className="chip-on-media num pointer-events-none absolute right-2 bottom-2">{clock(clip.duration)}</span>}
         {note ? <span className="chip-on-media num pointer-events-none absolute bottom-2 left-2">{note}</span> : <Best clip={clip} className="pointer-events-none absolute bottom-2 left-2" />}
       </div>
@@ -174,7 +176,7 @@ export const ClipCard = memo(function ClipCard({ clip, list, note, at }: { clip:
   );
 });
 
-export const LIST_COLS = "grid grid-cols-[92px_minmax(140px,1fr)_minmax(100px,170px)_56px_68px_96px_28px] items-center gap-4";
+export const LIST_COLS = "grid grid-cols-[92px_minmax(140px,1fr)_minmax(100px,170px)_56px_68px_96px_60px] items-center gap-4";
 export const ClipRow = memo(function ClipRow({ clip, list }: { clip: Clip; list: number[] }) {
   const { selected, hasSelection, onClick, onContextMenu } = useClipEvents(clip, list), title = useTitle(clip);
   return (
@@ -190,7 +192,10 @@ export const ClipRow = memo(function ClipRow({ clip, list }: { clip: Clip; list:
       <span className="text-right text-muted">{clock(clip.duration)}</span>
       <span className="text-right text-muted">{bytes(clip.size)}</span>
       <span className="text-right text-muted">{date(clip.recordedAt)}</span>
-      <Fav clip={clip} className={clip.favourite ? "" : `text-faint ${reveal}`} />
+      <div className="flex items-center justify-end gap-3">
+        {!hasSelection && <RecycleButton id={clip.id} className={`text-faint hover:text-text ${reveal}`} />}
+        <Fav clip={clip} className={clip.favourite ? "" : `text-faint ${reveal}`} />
+      </div>
     </div>
   );
 });

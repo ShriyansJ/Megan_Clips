@@ -464,6 +464,49 @@ fn folder_problem(core: &Core, root: &Path) -> Option<&'static str> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recycled {
+    pub moved: Vec<i64>,
+    /// Why each of the others stayed, by file name.
+    pub kept: Vec<String>,
+}
+
+/// Moves clips to the Recycle Bin. Their records stay, hidden like any clip whose file has gone, so putting one back
+/// from the Recycle Bin brings back its tags, favourites and collections too.
+#[tauri::command(async)]
+pub fn recycle_clips(core: Ctx, ids: Vec<i64>) -> Reply<Recycled> {
+    use tauri::Manager;
+    let owner = core.app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| windows::Win32::Foundation::HWND(h.0 as _));
+    let (mut moved, mut kept) = (Vec::new(), Vec::new());
+    for id in ids {
+        let path = db::clip_path(&core.db.lock(), id)?;
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !library::is_clip(&path) {
+            kept.push(format!("{name}: it isn't a video"));
+            continue;
+        }
+        let _scan = lock(&core.scan_lock);
+        match crate::recycle::recycle(&path, owner) {
+            Ok(()) => {
+                core.db.lock().execute("UPDATE clips SET missing=1 WHERE id=?1", [id])?;
+                tracing::info!("moved {} to the Recycle Bin", path.display());
+                moved.push(id);
+            }
+            Err(e) => {
+                tracing::warn!("{} kept: {e:#}", path.display());
+                kept.push(format!("{name}: {e:#}"));
+            }
+        }
+    }
+    if !moved.is_empty() {
+        *lock(&core.vectors) = None;
+        core.library_changed();
+        core.app_changed();
+    }
+    Ok(Recycled { moved, kept })
+}
+
 /// Stops tracking a folder. Records are kept (hidden), so adding it back restores tags and corrections.
 #[tauri::command(async)]
 pub fn remove_folder(core: Ctx, id: i64) -> Reply {

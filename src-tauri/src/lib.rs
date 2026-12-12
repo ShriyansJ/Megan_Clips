@@ -11,6 +11,7 @@ mod identity;
 mod library;
 mod media;
 mod queue;
+mod recycle;
 mod recorder;
 mod state;
 mod steam;
@@ -166,6 +167,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::set_hero_image,
             commands::set_intro_image,
             commands::idle,
+            commands::recycle_clips,
             commands::set_logo_image,
             commands::list_collections,
             commands::save_collection,

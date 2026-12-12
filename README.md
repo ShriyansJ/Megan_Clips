@@ -7,11 +7,12 @@ from with an AI model that runs on your own PC, and lets you browse, search and 
 them: press one of four hotkeys while you play to save the last 15 seconds, 30 seconds, 1 minute or 2 minutes.
 
 **Your videos are never changed.** Games, tags, favourites and collections are database records. MEGAN only reads the
-original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`, apart from clips you record.
+original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`, apart from clips you record. The only
+time a video leaves its folder is when you delete it yourself, and then it goes to the Windows Recycle Bin.
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.4_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.5_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -47,10 +48,15 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
    you're happy with the copies, or keep both. If Windows won't let MEGAN write in Videos, the copies go in a
    `MEGAN Compressed` folder in your user folder instead. **Storage Manager** always lists where your copies are, and
    right-clicking a clip that has one offers **Show smaller copy**.
+   **Delete clips.** Point at a clip and click the bin, right-click it and choose **Move to Recycle Bin**, or select some
+   and press **Delete**. MEGAN asks first, then moves them to the Windows Recycle Bin, never deleting anything outright.
+   Put a clip back from the Recycle Bin and it returns to MEGAN with its tags, favourites and collections.
 9. **Keep it running.** Closing the window while clipping is on keeps MEGAN in the tray by the clock, so the hotkeys
    still work. Right-click the tray icon to save a clip or quit.
-10. **Stay up to date.** When a new version is out, the sidebar says so. Click **Update**, and MEGAN installs it and opens
-    again, with your library and settings as they were. Settings → Updates checks by hand, or stops checking.
+10. **Stay up to date.** When you open MEGAN and a new version is out, it updates itself: it closes for a moment and opens
+    again, with your library and settings as they were. It never does this while a game is open. A version that comes
+    out while MEGAN is open shows in the sidebar; click **Update** or just open MEGAN next time. Settings → Updates
+    turns updating by itself off, checks by hand, or stops checking.
 
 **Monthly Recap.** Under **Discover → Monthly Recap**, each month gets a page of your real clips: how many you made, your
 clip of the month, a calendar of the days you clipped, the games you played, the time of day you clip most and your best
@@ -120,7 +126,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |
-| Updates | `updates.rs` | Checks the latest GitHub release, and installs it only if it's signed with MEGAN's updater key. |
+| Updates | `updates.rs` | Checks the latest GitHub release as MEGAN opens and installs it, only if it's signed with MEGAN's updater key. |
 | Database | `db.rs`, `schema*.sql` | SQLite in WAL mode, settings, backup and restore. An older library is copied to `backups/` before it is upgraded. |
 
 **Recognising a game.** Frames from across the clip are compared with descriptions of each game. Words read off the

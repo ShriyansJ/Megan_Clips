@@ -18,7 +18,7 @@ export type Game = {
 export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: number | null; available: boolean };
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
-  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean; workWhilePlaying: boolean;
+  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean; autoUpdate: boolean; workWhilePlaying: boolean;
   clip: ClipSettings;
 };
 export type ClipSettings = {
@@ -46,7 +46,7 @@ export type AppInfo = {
 };
 export type UpdateState = {
   checking: boolean; checkedAt: number | null; available: { version: string; notes: string | null; date: string | null } | null;
-  progress: number | null; downloading: boolean; installing: boolean; error: string | null;
+  progress: number | null; downloading: boolean; installing: boolean; automatic: boolean; error: string | null;
 };
 export type AccountState = {
   exists: boolean; signedIn: boolean; username: string | null; email: string | null; staySignedIn: boolean; appName: string; logoImage: string | null;

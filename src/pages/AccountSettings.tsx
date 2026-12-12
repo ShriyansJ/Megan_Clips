@@ -83,8 +83,13 @@ export function UpdatesGroup() {
         {u.available ? <InstallButton /> : <button className="btn" disabled={busy} onClick={() => void act("check_for_update")}><RefreshCw size={15} className={u.checking ? "animate-spin" : ""} />Check for updates</button>}
       </Line>
       {u.available?.notes && !busy && <div className="mb-3 max-h-40 overflow-y-auto rounded-lg border border-line bg-white/[0.03] p-3 text-muted whitespace-pre-line selectable">{u.available.notes.replace(/[#*`]/g, "").trim()}</div>}
-      <Line label="Check automatically" hint={`Asks GitHub when ${app} opens, and twice a day, whether there's a newer version. Nothing about you or your clips is sent. Updates only install when you say so.`}>
+      <Line label="Check automatically" hint={`Asks GitHub when ${app} opens, and twice a day, whether there's a newer version. Nothing about you or your clips is sent.`}>
         <Switch label="Check automatically" on={info.settings.checkUpdates} onChange={(checkUpdates) => void saveSettings({ checkUpdates })} />
+      </Line>
+      <Line label="Update when it opens" hint={!info.settings.checkUpdates ? "Turn on Check automatically to use this." : info.settings.autoUpdate
+        ? `A newer version found as ${app} opens installs straight away, and ${app} opens again by itself a few seconds later. Never while a game is open. One found later waits until you next open ${app}.`
+        : "Updates only install when you click Update and restart."}>
+        <Switch label="Update when it opens" on={info.settings.checkUpdates && info.settings.autoUpdate} disabled={!info.settings.checkUpdates} onChange={(autoUpdate) => void saveSettings({ autoUpdate })} />
       </Line>
     </Group>
   );

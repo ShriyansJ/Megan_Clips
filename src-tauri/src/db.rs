@@ -122,6 +122,8 @@ pub struct Settings {
     pub find_highlights: bool,
     /// Ask GitHub now and then whether there's a newer MEGAN.
     pub check_updates: bool,
+    /// Install a newer MEGAN by itself when the app opens, instead of waiting to be asked.
+    pub auto_update: bool,
     /// Keep sorting the library and making smaller copies while a game is open, instead of waiting for it to close.
     pub work_while_playing: bool,
     pub clip: crate::recorder::ClipSettings,
@@ -144,6 +146,7 @@ impl Default for Settings {
             hover_preview: true,
             find_highlights: true,
             check_updates: true,
+            auto_update: true,
             work_while_playing: false,
             clip: Default::default(),
         }

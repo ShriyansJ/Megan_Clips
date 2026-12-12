@@ -1,6 +1,7 @@
-import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Play, Plus, RotateCw, ScanEye, Send, Tag, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Play, Plus, RotateCw, ScanEye, Send, Tag, Trash2, X } from "lucide-react";
 import { openCopies, revealCopy, useCopyOf } from "./Copies";
 import { openDiscord } from "./Discord";
+import { askRecycle } from "./Recycle";
 import { useMemo, useState } from "react";
 import { plural } from "../lib/format";
 import {
@@ -101,6 +102,8 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
           {copy && <MenuItem icon={<Minimize2 size={14} />} onClick={run(() => revealCopy(copy))}>Show smaller copy</MenuItem>}
           <MenuItem icon={<ExternalLink size={14} />} onClick={run(() => void act("open_clip_externally", { id: clip.id }))}>Open in default player</MenuItem>
         </>}
+        {line}
+        <MenuItem icon={<Trash2 size={14} />} hint="Del" danger onClick={run(() => askRecycle(ids))}>Move to Recycle Bin</MenuItem>
       </>}
     </Popover>
   );
@@ -124,6 +127,7 @@ export function SelectionBar({ all }: { all: number[] }) {
           <button className="btn btn-ghost" onClick={open("collection")}><Layers size={15} />Collect</button>
           <button className="btn btn-ghost" onClick={() => openCopies(ids)}><Minimize2 size={15} />Make smaller</button>
           <button className="btn btn-ghost" onClick={() => void setFavourite(ids, !allFav)}><Heart size={15} fill={allFav ? "currentColor" : "none"} />{allFav ? "Unfavourite" : "Favourite"}</button>
+          <button className="btn btn-ghost" onClick={() => askRecycle(ids)}><Trash2 size={15} />Delete</button>
           {ids.length < all.length && <button className="btn btn-ghost" onClick={() => selectAll(all)}>Select all</button>}
           <button className="btn btn-ghost btn-icon" aria-label="Clear selection" onClick={clearSelection}><X size={16} /></button>
         </div>

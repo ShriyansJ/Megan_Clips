@@ -13,6 +13,7 @@ import { Bar, Dot, gameColour, Popover, Select } from "./bits";
 import { Name } from "./Brand";
 import { Fav } from "./ClipCard";
 import { revealCopy, useCopyOf } from "./Copies";
+import { askRecycle, RecycleButton } from "./Recycle";
 
 /** Start a little before the kill, so you see it happen. */
 const LEAD = 1.5;
@@ -73,6 +74,7 @@ export function Viewer() {
           </div>
         )}
         <Fav clip={clip} size={18} className="btn btn-ghost btn-icon" />
+        <RecycleButton id={clip.id} size={17} className="btn btn-ghost btn-icon" />
       </div>
       <div className="flex min-h-0 flex-1 gap-5 px-5 pb-5">
         <Player key={clip.id} clip={clip} detail={detail} startAt={viewer.at} step={step} seeker={seeker} />
@@ -184,7 +186,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
         ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: () => (e.shiftKey ? lastMoment() : nextMoment()),
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
         Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
-        t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord,
+        t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord, Delete: () => askRecycle([clip.id]),
       };
       const run = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (run) { e.preventDefault(); run(); }

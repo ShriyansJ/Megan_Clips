@@ -1,4 +1,5 @@
-//! Updates: MEGAN asks GitHub whether there's a newer release, and installs it when you say so.
+//! Updates: MEGAN asks GitHub whether there's a newer release. When it opens it installs one by itself, unless you've
+//! turned that off; later on it only says there's one, so it never closes while you're clipping.
 //!
 //! The newest release carries a `latest.json` naming its version and installer, with a signature made by
 //! the key the release was built with. The installer is only run if that signature matches the public key
@@ -12,7 +13,9 @@ use std::time::Duration;
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 /// How long after opening MEGAN looks for an update, and then how often while it stays open.
-const FIRST_LOOK: Duration = Duration::from_secs(8);
+const FIRST_LOOK: Duration = Duration::from_secs(2);
+/// An update tried this recently isn't tried by itself again, so one that won't install can't close MEGAN on every opening.
+const RETRY_AFTER_MS: i64 = 6 * 60 * 60 * 1000;
 const LOOK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 
 #[derive(Clone, Default, Serialize)]
@@ -25,6 +28,8 @@ pub struct UpdateState {
     pub progress: Option<f64>,
     pub downloading: bool,
     pub installing: bool,
+    /// MEGAN started this itself as it opened.
+    pub automatic: bool,
     pub error: Option<String>,
 }
 
@@ -46,18 +51,55 @@ pub fn state(core: &Core) -> UpdateState {
     lock(&core.updates.state).clone()
 }
 
-/// Looks soon after MEGAN opens, then twice a day, unless you've turned that off.
+/// Looks soon after MEGAN opens, then twice a day, unless you've turned that off. What it finds as MEGAN opens is
+/// installed straight away; what it finds later waits for you, or for the next time MEGAN opens.
 pub fn start(core: &Arc<Core>) {
     let core = core.clone();
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_LOOK);
+        let mut opening = true;
         loop {
             if core.settings().check_updates {
-                tauri::async_runtime::block_on(check(&core));
+                tauri::async_runtime::block_on(async {
+                    check(&core).await;
+                    if opening {
+                        install_by_itself(&core).await;
+                    }
+                });
             }
+            opening = false;
             std::thread::sleep(LOOK_EVERY);
         }
     });
+}
+
+/// Installs the update just found, if you've left that on, no game is in front, and this version hasn't already been
+/// tried in the last few hours.
+async fn install_by_itself(core: &Arc<Core>) {
+    let Some(version) = lock(&core.updates.state).available.as_ref().map(|a| a.version.clone()) else { return };
+    if !core.settings().auto_update {
+        return;
+    }
+    if crate::recorder::in_a_game(core) {
+        tracing::info!("MEGAN {version} waits: a game is open");
+        return;
+    }
+    let tried = core.data.join("update-tried.txt");
+    let before = std::fs::read_to_string(&tried).unwrap_or_default();
+    if let Some((v, at)) = before.trim().split_once(' ') {
+        if v == version && at.parse::<i64>().is_ok_and(|at| now_ms() - at < RETRY_AFTER_MS) {
+            tracing::warn!("MEGAN {version} was already tried by itself recently, so it waits to be installed from Settings");
+            return;
+        }
+    }
+    let _ = std::fs::write(&tried, format!("{version} {}", now_ms()));
+    tracing::info!("installing MEGAN {version} by itself");
+    lock(&core.updates.state).automatic = true;
+    let _ = tauri::Emitter::emit(&core.app, "updating", &version); // shown even before you've signed in
+    if let Err(e) = install(core).await {
+        tracing::warn!("MEGAN {version} didn't install by itself: {e:#}");
+        let _ = tauri::Emitter::emit(&core.app, "updating", ""); // MEGAN stays open, so the notice goes
+    }
 }
 
 fn updater(core: &Arc<Core>) -> Result<Updater> {
