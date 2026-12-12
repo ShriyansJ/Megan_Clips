@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Play, Plus, RotateCw, ScanEye, Send, Tag, X } from "lucide-react";
-import { openCopies } from "./Copies";
+import { openCopies, revealCopy, useCopyOf } from "./Copies";
 import { openDiscord } from "./Discord";
 import { useMemo, useState } from "react";
 import { plural } from "../lib/format";
@@ -68,6 +68,7 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
   const clip = useStore((s) => s.byId.get(menu.ids[0]));
   const { ids } = menu, one = ids.length === 1;
   const review = useStore((s) => ids.filter((id) => s.byId.get(id)?.needsReview).length);
+  const copy = useCopyOf(one ? ids[0] : null);
   const close = () => useStore.setState({ menu: null });
   if (!clip) return null;
   const line = <div className="mx-2 my-1 border-t border-line" />;
@@ -97,6 +98,7 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
         {one && <>
           {line}
           <MenuItem icon={<FolderOpen size={14} />} onClick={run(() => void act("reveal_clip", { id: clip.id }))}>Show in File Explorer</MenuItem>
+          {copy && <MenuItem icon={<Minimize2 size={14} />} onClick={run(() => revealCopy(copy))}>Show smaller copy</MenuItem>}
           <MenuItem icon={<ExternalLink size={14} />} onClick={run(() => void act("open_clip_externally", { id: clip.id }))}>Open in default player</MenuItem>
         </>}
       </>}

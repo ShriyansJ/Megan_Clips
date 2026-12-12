@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.1.6_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.1.7_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -44,7 +44,9 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
    **Make clips smaller.** Right-click any clips (or select them all) and choose **Make smaller copies**, or use the button
    in **Storage Manager**. MEGAN makes smaller copies in `Videos\MEGAN Compressed` one at a time, pausing while you play,
    then tells you where the copies and the originals are. The originals are never touched: delete them yourself once
-   you're happy with the copies, or keep both.
+   you're happy with the copies, or keep both. If Windows won't let MEGAN write in Videos, the copies go in a
+   `MEGAN Compressed` folder in your user folder instead. **Storage Manager** always lists where your copies are, and
+   right-clicking a clip that has one offers **Show smaller copy**.
 9. **Keep it running.** Closing the window while clipping is on keeps MEGAN in the tray by the clock, so the hotkeys
    still work. Right-click the tray icon to save a clip or quit.
 10. **Stay up to date.** When a new version is out, the sidebar says so. Click **Update**, and MEGAN installs it and opens
@@ -94,6 +96,8 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | Commands | `src-tauri/src/commands.rs` | Everything the interface can ask for. Runs off the window's thread. |
 | Library | `library.rs` | Scans folders, notices new, changed, moved and deleted files, and watches for recordings. |
 | Media | `media.rs` | FFmpeg: details, thumbnails, filmstrips, and playback copies for formats Windows can't play. |
+| Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
+| Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
 | Queue | `queue.rs` | Background jobs, stored in SQLite so they survive closing the app or a crash. |
 | Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer in memory. |
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |

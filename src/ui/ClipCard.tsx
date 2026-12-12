@@ -1,11 +1,13 @@
 import { Check, CircleAlert, Heart, HelpCircle } from "lucide-react";
-import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { fileUrl, type Clip } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, date } from "../lib/format";
 import { openViewer, select, setFavourite, useGameMap, useStore } from "../lib/store";
 import { Dot, gameColour } from "./bits";
 
 export const thumbUrl = (cache: string, key: string) => fileUrl(`${cache}\\thumbs\\${key}.jpg`);
+/** Frames in each filmstrip, side by side in one picture. The same as `STRIP_FRAMES` in media.rs. */
+export const STRIP_FRAMES = 10;
 export const stripUrl = (cache: string, key: string) => fileUrl(`${cache}\\strips\\${key}.jpg`);
 
 export function useTitle(clip: Clip) {
@@ -38,8 +40,8 @@ export function Best({ clip, className = "" }: { clip: Clip; className?: string 
   return label && <span title={`${clip.best! > 6 ? "Seven or more" : clip.best} kills in one round`} className={`chip-on-media num font-semibold ${clip.best! >= 5 ? "!bg-gold !text-[#2a1e05]" : "!text-gold"} ${className}`}>{label}</span>;
 }
 
-/** A muted, looping player that lets go of the file as soon as it is gone. */
-export function Preview({ path, from, onFail }: { path: string; from: number; onFail: () => void }) {
+/** A muted, looping player that lets go of the file as soon as it is gone. `scrub`, a share of the clip, moves it there. */
+export function Preview({ path, from, onFail, scrub }: { path: string; from: number; onFail: () => void; scrub?: number | null }) {
   const [playing, setPlaying] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -48,30 +50,62 @@ export function Preview({ path, from, onFail }: { path: string; from: number; on
     v.currentTime = from;
     return () => { v.removeAttribute("src"); v.load(); };
   }, [path, from]);
+  useEffect(() => {
+    const v = ref.current!;
+    if (scrub != null && v.duration && !v.seeking) v.currentTime = scrub * v.duration;
+  }, [scrub]);
   return (
     <video ref={ref} muted loop autoPlay playsInline disablePictureInPicture onPlaying={() => setPlaying(true)} onError={(e) => { if (e.currentTarget.src) onFail(); }}
       className={`absolute inset-0 size-full object-cover transition-opacity duration-200 ${playing ? "opacity-100" : "opacity-0"}`} />
   );
 }
 
-/** The thumbnail, with a live preview on hover. Falls back to the filmstrip if the format won't play. */
+/** Sideways movement before pointing at a card counts as scrubbing rather than just arriving. */
+const SCRUB_AFTER_PX = 10;
+/** After the pointer rests this long, the live preview carries on from the scrubbed moment. */
+const SCRUB_REST_MS = 650;
+
+/** The thumbnail, with a live preview on hover. Moving sideways across it scrubs through the clip using its filmstrip,
+ *  then the preview plays on from there. Falls back to the filmstrip if the format won't play. */
 export function ClipMedia({ clip }: { clip: Clip }) {
   const cache = useStore((s) => s.info!.cacheDir), enabled = useStore((s) => s.info!.settings.hoverPreview);
   const [over, setOver] = useState(false), [noVideo, setNoVideo] = useState(false), [broken, setBroken] = useState(false);
-  const timer = useRef(0);
+  const [scrub, setScrub] = useState<number | null>(null), [moving, setMoving] = useState(false);
+  const timer = useRef(0), rest = useRef(0), entered = useRef<number | null>(null);
   const key = clip.cacheKey;
+  const live = over && !noVideo;
   useEffect(() => setBroken(false), [key]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(rest.current); }, []);
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (!key || e.pointerType === "touch") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (entered.current == null) entered.current = e.clientX;
+    if (scrub == null && Math.abs(e.clientX - entered.current) < SCRUB_AFTER_PX) return;
+    setScrub(Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width)));
+    setMoving(true);
+    clearTimeout(rest.current);
+    rest.current = window.setTimeout(() => setMoving(false), SCRUB_REST_MS);
+  };
+  const frame = scrub == null ? 0 : Math.floor(scrub * STRIP_FRAMES);
   return (
-    <div className="absolute inset-0" onPointerEnter={() => { if (enabled && key) timer.current = window.setTimeout(() => setOver(true), 220); }}
-      onPointerLeave={() => { clearTimeout(timer.current); setOver(false); }}>
+    <div className="absolute inset-0" onPointerMove={move}
+      onPointerEnter={() => { if (enabled && key) timer.current = window.setTimeout(() => setOver(true), 220); }}
+      onPointerLeave={() => { clearTimeout(timer.current); clearTimeout(rest.current); setOver(false); setScrub(null); setMoving(false); entered.current = null; }}>
       {key && !broken
         ? <img src={thumbUrl(cache, key)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />
         : <div className="grid size-full place-items-center text-xs text-faint">
             {clip.indexState === "failed" ? <span className="flex items-center gap-1.5 text-bad"><CircleAlert size={14} />Could not be read</span> : clip.indexState === "running" ? "Reading clip…" : "Waiting for thumbnail"}
           </div>}
-      {over && !noVideo && <Preview path={clip.path} from={previewFrom(clip)} onFail={() => setNoVideo(true)} />}
-      {over && noVideo && key && <div className="strip-anim absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")` }} />}
+      {live && <Preview path={clip.path} from={previewFrom(clip)} onFail={() => setNoVideo(true)} scrub={scrub} />}
+      {over && noVideo && key && scrub == null && <div className="strip-anim absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")` }} />}
+      {scrub != null && key && (moving || !live) && (
+        <div className="absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")`, backgroundSize: `${STRIP_FRAMES * 100}% 100%`, backgroundPosition: `${(frame / (STRIP_FRAMES - 1)) * 100}% 50%` }} />
+      )}
+      {scrub != null && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-[4%] bottom-[4%] h-1 overflow-hidden rounded-full bg-black/65 shadow-[0_0_0_1px_rgb(0_0_0/.35)]">
+          <div className="h-full rounded-full bg-accent" style={{ width: `${scrub * 100}%` }} />
+        </div>
+      )}
     </div>
   );
 }

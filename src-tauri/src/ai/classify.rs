@@ -200,7 +200,7 @@ mod tests {
         p[axis] = 1.0;
         let g = Game {
             id, slug: slug.into(), name: slug.into(), kind: "builtin".into(), colour: String::new(), enabled: true,
-            aliases: if slug == OTHER { vec![] } else { vec![slug.into()] }, prompts: vec![], cover_path: None,
+            aliases: if slug == OTHER { vec![] } else { vec![slug.into()] }, prompts: vec![], cover_path: None, art_path: None, logo_path: None,
         };
         build_model(g, vec![p], vec![])
     }

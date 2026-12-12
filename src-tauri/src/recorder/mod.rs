@@ -12,6 +12,11 @@ use crate::state::{lock, Core};
 use anyhow::{anyhow, Result};
 use buffer::Buffer;
 pub use buffer::RECORDER;
+
+/// The small corner card, for news from the rest of MEGAN while its window may be hidden.
+pub fn notice(title: &str, detail: &str, good: bool) {
+    notice::show(title, detail, good);
+}
 pub use save::{default_folders, ensure_folder, first_usable, folder, is_inside, save_in_background, usable, why_not};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};

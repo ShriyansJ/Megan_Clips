@@ -90,6 +90,7 @@
 
 /* Light from the picture behind a page, and the picture itself. */
 .glow { filter: blur(36px) saturate(1.5); transform: scale(1.15); -webkit-mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); }
+.live-glow { filter: blur(48px) saturate(1.6) brightness(1.1); opacity: 0.75; }
 .backdrop { -webkit-mask-image: linear-gradient(to bottom, #000 42%, transparent); mask-image: linear-gradient(to bottom, #000 42%, transparent); }
 .wall { opacity: 0.4; -webkit-mask-image: radial-gradient(70% 62% at 50% 46%, transparent 45%, #000); mask-image: radial-gradient(70% 62% at 50% 46%, transparent 45%, #000); }
 

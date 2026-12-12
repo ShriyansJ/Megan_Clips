@@ -23,7 +23,8 @@ function coverClip(clips: Clip[]) {
 export function Cover({ stats, className = "" }: { stats: GameStats; className?: string }) {
   const cache = useStore((s) => s.info!.cacheDir);
   const clip = useMemo(() => coverClip(stats.clips), [stats.clips]);
-  const src = stats.game?.coverPath ? fileUrl(stats.game.coverPath) : clip?.cacheKey ? thumbUrl(cache, clip.cacheKey) : null;
+  const own = stats.game?.coverPath ?? stats.game?.artPath;
+  const src = own ? fileUrl(own) : clip?.cacheKey ? thumbUrl(cache, clip.cacheKey) : null;
   return src ? <img src={src} alt="" className={`size-full object-cover ${className}`} /> : <div className={`size-full ${className}`} style={{ background: `color-mix(in oklab, ${gameColour(stats.game)} 16%, #1c1414)` }} />;
 }
 
@@ -38,7 +39,9 @@ export function GameTile({ stats, lead = false }: { stats: GameStats; lead?: boo
       <span className={`absolute inset-x-0 bottom-0 flex items-end gap-3 ${lead ? "p-6" : "p-4"}`}>
         <Slit colour={gameColour(game)} height={lead ? 46 : 34} />
         <span className="min-w-0 flex-1">
-          <span className={`block truncate font-display leading-tight font-medium tracking-[-0.02em] ${lead ? "text-[clamp(22px,2.4vw,34px)]" : "text-[15px]"}`}>{game?.name ?? "Unsorted"}</span>
+          {game?.logoPath && !game.coverPath
+            ? <img src={fileUrl(game.logoPath)} alt={game.name} draggable={false} className={`mb-1.5 block w-auto max-w-[75%] object-contain object-left drop-shadow-[0_2px_10px_rgb(0_0_0/.6)] ${lead ? "max-h-20" : "max-h-10"}`} />
+            : <span className={`block truncate font-display leading-tight font-medium tracking-[-0.02em] ${lead ? "text-[clamp(22px,2.4vw,34px)]" : "text-[15px]"}`}>{game?.name ?? "Unsorted"}</span>}
           <span className="num mt-0.5 block truncate text-[13px] text-text/75">{plural(clips.length, "clip")}, {bytes(stats.size)}{lead && stats.latest && `, latest ${ago(stats.latest.recordedAt)}`}</span>
         </span>
       </span>
@@ -127,7 +130,7 @@ export function GamePage({ id }: { id: number | null }) {
   const stats = useGameStats().find((s) => (s.game?.id ?? null) === id);
   const [menu, setMenu] = useState<{ x: number; y: number; right: boolean } | null>(null), [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const front = useMemo(() => coverClip(stats?.clips ?? []), [stats?.clips]);
-  useClipScene(front, stats?.game?.coverPath);
+  useClipScene(front, stats?.game?.coverPath ?? stats?.game?.artPath);
   if (!stats) return <Empty title="This game no longer exists" action={<button className="btn" onClick={() => go({ page: "games" })}>Game Library</button>} />;
   const { game } = stats, name = game?.name ?? "Unsorted";
   const review = stats.clips.filter((c) => c.needsReview);
@@ -137,7 +140,7 @@ export function GamePage({ id }: { id: number | null }) {
     if (image) await act("set_game_cover", { id: game!.id, image, clipId: null }, "Cover updated");
   };
   return <>
-    <ClipPage tall={!!front || !!game?.coverPath} title={name} clips={stats.clips} hideGame
+    <ClipPage tall={!!front || !!game?.coverPath || !!game?.artPath} title={name} clips={stats.clips} hideGame
       empty={<Empty title={`No ${name} clips`}>{game ? "Clips land here when the AI recognises them, or when you move them yourself." : "Anything the AI can't place confidently waits here."}</Empty>}
       actions={<>
         {review.length > 0 && <button className="btn" onClick={() => go({ page: "ai" })}>Review {review.length.toLocaleString()} flagged</button>}

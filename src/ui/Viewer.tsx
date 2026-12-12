@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
+  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Minimize2, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { call, fileUrl, type Clip, type ClipDetail } from "../lib/api";
@@ -12,6 +12,7 @@ import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
 import { Bar, Dot, gameColour, Popover, Select } from "./bits";
 import { Name } from "./Brand";
 import { Fav } from "./ClipCard";
+import { revealCopy, useCopyOf } from "./Copies";
 
 /** Start a little before the kill, so you see it happen. */
 const LEAD = 1.5;
@@ -184,6 +185,8 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
   const button = "grid size-9 place-items-center rounded-lg text-text/85 hover:bg-white/10 hover:text-text shrink-0";
   return (
     <div className="@container flex min-w-0 flex-1 flex-col gap-3">
+      <div className="relative">
+      {!full && <LiveGlow video={video} playing={playing} />}
       <div ref={frame} onPointerMove={wake} className={`${full ? "fixed inset-0 z-[70]" : "relative min-h-0 overflow-hidden rounded-xl"} flex flex-col bg-black ${hide ? "cursor-none" : ""}`}>
         <div className={`relative min-h-0 ${full ? "flex-1" : ""}`} style={full ? undefined : { aspectRatio: `${clip.width || 16} / ${clip.height || 9}` }}>
           <video ref={video} loop playsInline disablePictureInPicture className="absolute inset-0 size-full object-contain" onClick={(e) => { if (e.detail === 1) pressed.current = true; if (pressed.current) toggle(); }} onDoubleClick={() => { if (pressed.current) fullscreen(!full); }}
@@ -216,10 +219,33 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           <button className={button} aria-label={full ? "Exit full screen" : "Full screen"} title="Full screen (F)" onClick={() => fullscreen(!full)}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>
         </div>
       </div>
+      </div>
       <Filmstrip detail={detail} moments={clip.moments} time={time} length={length} seek={seek} range={trim} onRange={(r) => { video.current?.pause(); setTrim(r); }} />
       {trim && <TrimBar range={trim} saving={saving} onMark={mark} onSave={() => void saveTrim()} onCancel={() => setTrim(null)} />}
     </div>
   );
+}
+
+/** The video's own colours spilling out around the player, following what's on screen. Drawn at 32 × 18 a few times
+ *  a second; each frame is laid over the last at partial strength, so the light drifts instead of flickering. */
+function LiveGlow({ video, playing }: { video: RefObject<HTMLVideoElement | null>; playing: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const v = video.current, g = ref.current?.getContext("2d");
+    if (!v || !g) return;
+    const draw = (strength: number) => {
+      if (v.readyState < 2 || document.hidden) return;
+      g.globalAlpha = strength;
+      g.drawImage(v, 0, 0, 32, 18);
+    };
+    const now = () => draw(1);
+    v.addEventListener("seeked", now);
+    v.addEventListener("loadeddata", now);
+    now();
+    const t = playing ? setInterval(() => draw(0.35), 120) : 0;
+    return () => { clearInterval(t); v.removeEventListener("seeked", now); v.removeEventListener("loadeddata", now); };
+  }, [video, playing]);
+  return <canvas ref={ref} width={32} height={18} aria-hidden className="live-glow pointer-events-none absolute -top-[10%] -left-[6%] h-[120%] w-[112%]" />;
 }
 
 /** Marks a kill above the seek bar. The bar's thumb is 13px wide, so its travel is inset by half of that. */
@@ -301,6 +327,7 @@ const codec = (c: string | null) => (c ? CODECS[c] ?? c.toUpperCase() : "None");
 function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; seek: (t: number) => void }) {
   const games = useGameMap(), collections = useStore((s) => s.collections);
   const [pop, setPop] = useState<{ kind: "game" | "collection"; x: number; y: number } | null>(null), [ask, setAsk] = useState<Ask>(null);
+  const copy = useCopyOf(clip.id);
   const game = clip.gameId != null ? games.get(clip.gameId) : null;
   const open = (kind: "game" | "collection") => (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setPop({ kind, x: r.left, y: r.bottom + 6 }); };
   const inside = collections.filter((c) => detail?.collections.includes(c.id));
@@ -363,6 +390,7 @@ function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; s
       <div className="grid gap-1.5">
         <button className="btn !justify-start" onClick={() => go({ page: "similar", id: clip.id })}><ScanEye size={15} />Find similar clips</button>
         <button className="btn !justify-start" onClick={() => void act("reveal_clip", { id: clip.id })}><FolderOpen size={15} />Show in File Explorer</button>
+        {copy && <button className="btn !justify-start" title={copy} onClick={() => revealCopy(copy)}><Minimize2 size={15} />Show smaller copy</button>}
       </div>
       {pop && (
         <Popover at={pop} onClose={() => setPop(null)} className="w-[280px]">

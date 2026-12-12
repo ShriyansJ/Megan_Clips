@@ -18,6 +18,25 @@ const copiesOf = (n: number) => plural(n, "smaller copy", "smaller copies");
 
 export const openCopies = (ids: number[]) => useStore.setState({ copyAsk: ids, menu: null });
 
+/** Shows a smaller copy in File Explorer, selected. */
+export const revealCopy = (path: string) => void act("reveal_copy", { path });
+
+/** Where this clip's smaller copy is, if it has one that's still there. Looks again when a batch finishes another. */
+export function useCopyOf(id: number | null) {
+  const made = useStore((s) => s.copies?.done ?? 0);
+  const [path, setPath] = useState<string | null>(null);
+  useEffect(() => {
+    setPath(null);
+    if (id == null) return;
+    let live = true;
+    call<string | null>("copy_of", { id }).then((p) => live && setPath(p), () => {});
+    return () => { live = false; };
+  }, [id, made]);
+  return path;
+}
+
+type CopyPlace = { folder: string; copies: number; bytes: number; newest: string };
+
 /** About how big a copy comes out, by the same sum the copier uses, plus the sound. Never more than the original: those aren't kept. */
 function estimate(c: Clip, mbps: number) {
   if (!c.duration || !c.width || !c.height) return c.size;
@@ -124,6 +143,7 @@ export function CopiesReport() {
         </div>
       )}
       {b.done > 0 && <p className="mt-4 rounded-lg bg-white/[0.04] px-3 py-2.5 text-muted">Watch a few copies first. If you're happy with them, delete the originals in File Explorer to free up the space, or keep both. <Name /> never deletes videos itself.{!b.inLibrary && " If you delete the originals, add the copies to your library so the clips stay here."}</p>}
+      {b.done > 0 && <p className="mt-3 text-xs text-faint">To find them again later, open Storage Manager, or right-click a clip and choose Show smaller copy.</p>}
     </Dialog>
   );
 }
@@ -144,6 +164,8 @@ function Place({ title, path, onShow }: { title?: string; path: string; onShow: 
 export function CopiesSection({ ids }: { ids: number[] }) {
   const b = useStore((s) => s.copies);
   const working = !!b && b.waiting > 0;
+  const [places, setPlaces] = useState<CopyPlace[]>([]);
+  useEffect(() => { void call<CopyPlace[]>("copy_places").then(setPlaces, () => {}); }, [b?.id, b?.done]);
   return (
     <section>
       <h2 className="h-sec">Make clips smaller</h2>
@@ -160,7 +182,23 @@ export function CopiesSection({ ids }: { ids: number[] }) {
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn" disabled={!ids.length} onClick={() => openCopies(ids)}><Minimize2 size={15} />Make smaller copies of all {plural(ids.length, "clip")}…</button>
-          {b && b.done > 0 && <button className="btn btn-ghost" onClick={() => void act("show_copies", { batch: b.id })}><FolderOpen size={15} />Show the last copies</button>}
+        </div>
+      )}
+      {places.length > 0 && (
+        <div className="mt-5 max-w-2xl">
+          <p className="font-medium">Your smaller copies</p>
+          <p className="text-muted">{places.length === 1 ? "They're" : "They're in these folders,"} kept apart from your originals{places.length === 1 ? " in this folder" : ""}.</p>
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
+            {places.map((p) => (
+              <li key={p.folder} className="flex items-center gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="selectable font-medium break-all">{p.folder}</p>
+                  <p className="num text-xs text-muted">{copiesOf(p.copies)}, {bytes(p.bytes)}</p>
+                </div>
+                <button className="btn shrink-0" onClick={() => revealCopy(p.newest)}><FolderOpen size={15} />Open folder</button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

@@ -12,6 +12,8 @@ export type JobStatus = "queued" | "running" | "done" | "failed";
 export type Game = {
   id: number; slug: string; name: string; kind: "builtin" | "custom" | "other"; colour: string; enabled: boolean;
   aliases: string[]; prompts: string[]; coverPath: string | null;
+  /** Wide artwork and logo Steam keeps on this PC for the game, if any. Your own cover wins over them. */
+  artPath: string | null; logoPath: string | null;
 };
 export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: number | null; available: boolean };
 export type Settings = {

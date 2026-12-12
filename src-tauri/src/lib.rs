@@ -13,6 +13,7 @@ mod media;
 mod queue;
 mod recorder;
 mod state;
+mod steam;
 mod tray;
 mod trim;
 mod updates;
@@ -135,6 +136,9 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::dismiss_copies,
             commands::stop_copies,
             commands::show_copies,
+            commands::copy_places,
+            commands::copy_of,
+            commands::reveal_copy,
             commands::add_copies_to_library,
             commands::remove_folder,
             commands::set_folder_enabled,

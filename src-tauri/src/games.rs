@@ -18,6 +18,9 @@ pub struct Game {
     pub aliases: Vec<String>,
     pub prompts: Vec<String>,
     pub cover_path: Option<String>,
+    /// Wide artwork and logo from Steam, when it has some for this game. See `steam`.
+    pub art_path: Option<String>,
+    pub logo_path: Option<String>,
 }
 
 struct Builtin {
@@ -154,6 +157,8 @@ fn row(r: &Row) -> rusqlite::Result<Game> {
         aliases: json(r.get(6)?),
         prompts: json(r.get(7)?),
         cover_path: r.get(8)?,
+        art_path: None,
+        logo_path: None,
     })
 }
 

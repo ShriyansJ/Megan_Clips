@@ -170,8 +170,18 @@ fn next(core: &Core) -> Result<bool> {
             )?
         }
     };
+    let (left, made): (i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(status IN ('queued','running')),0),COALESCE(SUM(status='done'),0) FROM copies WHERE batch=?1",
+        [job.batch],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     drop(conn);
     core.queue_changed();
+    // The report waits in MEGAN's window, which may be hidden in the notification area, so say it's ready.
+    if left == 0 && core.settings().clip.notice {
+        let title = if made > 0 { "Smaller copies ready" } else { "No smaller copies made" };
+        crate::recorder::notice(title, "Open MEGAN to see where they are", made > 0);
+    }
     Ok(true)
 }
 
@@ -295,6 +305,43 @@ pub fn show(core: &Core, batch: i64) -> Result<PathBuf> {
         conn.query_row("SELECT path FROM copies WHERE batch=?1 AND status='done' ORDER BY finished_at DESC LIMIT 1", [batch], |r| r.get(0)).optional()?;
     let folder: String = conn.query_row("SELECT folder FROM copy_batches WHERE id=?1", [batch], |r| r.get(0))?;
     Ok(copy.map(PathBuf::from).filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(folder)))
+}
+
+/// A folder holding smaller copies that are still there.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    folder: PathBuf,
+    copies: i64,
+    bytes: i64,
+    /// The most recent copy in it, to show the folder by.
+    newest: PathBuf,
+}
+
+/// Every folder with smaller copies in it, newest first. Copies deleted or moved since aren't counted.
+pub fn places(core: &Core) -> Result<Vec<Place>> {
+    let conn = core.db.lock();
+    let mut st = conn.prepare("SELECT path,COALESCE(bytes,0) FROM copies WHERE status='done' AND path IS NOT NULL ORDER BY finished_at DESC")?;
+    let mut out: Vec<Place> = vec![];
+    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+        let (path, bytes) = row?;
+        let path = PathBuf::from(path);
+        if !path.is_file() {
+            continue;
+        }
+        let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        match out.iter_mut().find(|p| p.folder == folder) {
+            Some(p) => { p.copies += 1; p.bytes += bytes; }
+            None => out.push(Place { folder, copies: 1, bytes, newest: path }),
+        }
+    }
+    Ok(out)
+}
+
+/// This clip's smaller copy, if it has one that's still there.
+pub fn copy_of(core: &Core, clip: i64) -> Result<Option<PathBuf>> {
+    let path: Option<String> = core.db.lock().query_row("SELECT path FROM copies WHERE clip_id=?1 AND status='done'", [clip], |r| r.get(0)).optional()?.flatten();
+    Ok(path.map(PathBuf::from).filter(|p| p.is_file()))
 }
 
 pub fn batch_folder(core: &Core, batch: i64) -> Result<PathBuf> {
