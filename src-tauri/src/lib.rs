@@ -2,6 +2,7 @@
 mod account;
 mod ai;
 mod commands;
+mod copies;
 mod discord;
 mod db;
 mod games;
@@ -55,6 +56,7 @@ pub fn run() {
             app.manage(core.clone());
             core.start_notifier();
             queue::start(&core);
+            copies::start(&core)?;
             if let Err(e) = library::refresh_watcher(&core) {
                 tracing::error!("folder monitoring unavailable: {e:#}");
             }
@@ -127,6 +129,13 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::add_folder,
             commands::add_folders,
             commands::make_clips_folder,
+            commands::copies_folder,
+            commands::make_copies,
+            commands::copies_status,
+            commands::dismiss_copies,
+            commands::stop_copies,
+            commands::show_copies,
+            commands::add_copies_to_library,
             commands::remove_folder,
             commands::set_folder_enabled,
             commands::rescan,

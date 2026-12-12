@@ -12,7 +12,7 @@ use crate::state::{lock, Core};
 use anyhow::{anyhow, Result};
 use buffer::Buffer;
 pub use buffer::RECORDER;
-pub use save::{default_folders, ensure_folder, first_usable, folder, save_in_background, usable, why_not};
+pub use save::{default_folders, ensure_folder, first_usable, folder, is_inside, save_in_background, usable, why_not};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -415,6 +415,11 @@ pub fn status(core: &Core) -> Status {
 }
 
 /// Whether you are in the middle of the game or app being clipped. Heavy work waits until you aren't.
+/// Whether library work should wait: you're playing, and haven't asked for it to carry on anyway.
+pub fn library_should_wait(core: &Core) -> bool {
+    !core.settings().work_while_playing && in_a_game(core)
+}
+
 /// Whether you're playing right now: a game, or anything fullscreen, is in front, whether or not it's being clipped.
 pub fn in_a_game(core: &Core) -> bool {
     let clipped = matches!(lock(&core.recorder.session).as_ref().map(|s| s.plan.params.source), Some(video::Source::Window(h)) if h == apps::foreground());

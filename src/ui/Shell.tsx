@@ -8,6 +8,7 @@ import { act, back, dismiss, go, setPrefs, setQuery, useStore, type Page } from 
 import { Bar, Slit } from "./bits";
 import { Logo, useName } from "./Brand";
 import { InstallButton } from "../pages/AccountSettings";
+import { CopiesNow } from "./Copies";
 import { clippedName } from "../pages/Clipping";
 import { Ambient, Backdrop, ViewerLight } from "./Scene";
 
@@ -72,6 +73,7 @@ function Sidebar() {
       </div>
       <UpdateNow collapsed={collapsed} />
       <ClippingNow collapsed={collapsed} />
+      <CopiesNow collapsed={collapsed} />
       {todo > 0 && (
         <button onClick={() => go({ page: stage.page })} aria-label={`${todo} jobs left`} className={`m-2.5 rounded-lg p-2.5 text-left hover:bg-white/5 ${collapsed ? "px-2" : ""}`}>
           {!collapsed && (

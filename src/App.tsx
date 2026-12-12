@@ -16,6 +16,7 @@ import { ContextMenu } from "./ui/Actions";
 import { Empty, Eye } from "./ui/bits";
 import { DEFAULT_NAME } from "./ui/Brand";
 import { Shell, Toasts, WindowControls } from "./ui/Shell";
+import { CopiesDialog, CopiesReport } from "./ui/Copies";
 import { DiscordDialog } from "./ui/Discord";
 import { Viewer } from "./ui/Viewer";
 
@@ -74,6 +75,8 @@ export function App() {
     {welcome && route.page !== "settings" && !CLIPPING.has(route.page) ? <Welcome /> : <Shell overlay={viewing && <Viewer />}><Page key={`${route.page}:${route.id}`} route={route} /></Shell>}
     <ContextMenu />
     <DiscordDialog />
+    <CopiesDialog />
+    <CopiesReport />
     <Toasts />
   </>;
 }

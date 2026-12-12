@@ -66,7 +66,7 @@ fn worker(core: Arc<Core>, n: u8) {
 }
 
 /// Library work gives way to everything else: processor, disk and memory.
-fn background() {
+pub(crate) fn background() {
     use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
     media::background_thread();
     // SAFETY: only changes how this thread is scheduled.
@@ -77,8 +77,8 @@ fn background() {
 
 fn claim(core: &Core) -> Result<Option<Job>> {
     // A game, or anything filling the screen, needs the processor, graphics card and disk more than the library does.
-    // Thumbnails wait too: the clip is safe on disk and is sorted the moment you stop playing.
-    if crate::recorder::in_a_game(core) {
+    // Thumbnails wait too: the clip is safe on disk and is sorted the moment you stop playing. Unless you'd rather not wait.
+    if crate::recorder::library_should_wait(core) {
         return Ok(None);
     }
     let ai = core.model_ready();

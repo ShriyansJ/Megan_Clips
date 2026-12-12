@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useMemo } from "react";
 import { create } from "zustand";
-import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
+import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type CopyBatch, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
 import { bestLabel, bytes, clipLength } from "./format";
 
 export type Page =
@@ -30,6 +30,10 @@ type State = {
   viewer: { id: number; list: number[]; at?: number } | null;
   /** The clip being made into a copy for Discord, and the part of it, if a part was chosen. */
   discord: { id: number; range: [number, number] | null } | null;
+  /** Clips waiting to be asked how much smaller to make their copies. */
+  copyAsk: number[] | null;
+  /** The newest batch of smaller copies. */
+  copies: CopyBatch | null;
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
   scene: Scene | null;
@@ -39,7 +43,7 @@ type State = {
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, discord: null, menu: null, toasts: [], scene: null, clipping: null,
+  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, clipping: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -72,7 +76,11 @@ async function patch(ids: number[]) {
 }
 
 const refreshInfo = async () => set({ info: await call<AppInfo>("app_info") });
-const refreshQueue = async () => { const queue = await call<QueueInfo>("queue_info"); set((s) => ({ queue, queueTick: s.queueTick + 1 })); };
+const refreshQueue = async () => {
+  const [queue, copies] = await Promise.all([call<QueueInfo>("queue_info"), call<CopyBatch | null>("copies_status")]);
+  set((s) => ({ queue, copies, queueTick: s.queueTick + 1 }));
+};
+export const refreshCopies = async () => set({ copies: await call<CopyBatch | null>("copies_status") });
 export const refreshCollections = async () => set({ collections: await call<Collection[]>("list_collections") });
 
 /** Runs at most one at a time and once more if asked again meanwhile, so bursts of events stay cheap. */

@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 pub const APPLICATION_ID: i32 = 0x4D47_414E; // "MGAN"
 pub const APP_NAME: &str = "MEGAN";
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql"), include_str!("schema_3.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql"), include_str!("schema_3.sql"), include_str!("schema_4.sql")];
 
 pub struct Db {
     conn: Mutex<Connection>,
@@ -122,6 +122,8 @@ pub struct Settings {
     pub find_highlights: bool,
     /// Ask GitHub now and then whether there's a newer MEGAN.
     pub check_updates: bool,
+    /// Keep sorting the library and making smaller copies while a game is open, instead of waiting for it to close.
+    pub work_while_playing: bool,
     pub clip: crate::recorder::ClipSettings,
 }
 
@@ -142,6 +144,7 @@ impl Default for Settings {
             hover_preview: true,
             find_highlights: true,
             check_updates: true,
+            work_while_playing: false,
             clip: Default::default(),
         }
     }

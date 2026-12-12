@@ -88,6 +88,11 @@ export function SettingsPage() {
 
         <Group title="Processing">
           <Line label="Background processing" hint="Pausing keeps the queue. It carries on where it stopped, even after a restart."><Switch label="Background processing" on={!s.paused} onChange={(on) => void saveSettings({ paused: !on })} /></Line>
+          <Line label="Keep working while I play" hint={s.workWhilePlaying
+            ? "Sorting your library and making smaller copies carry on in the background while a game is open, at low priority. On a slower PC that can cost some frames."
+            : "Sorting your library and making smaller copies wait while a game, or anything fullscreen, is open, so the game gets the whole PC. They carry on when you stop."}>
+            <Switch label="Keep working while I play" on={s.workWhilePlaying} onChange={(workWhilePlaying) => void saveSettings({ workWhilePlaying })} />
+          </Line>
           <Line label="Clips at once" hint="Fewer leaves more of your PC free while you play."><Select label="Clips at once" value={s.workers} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: String(n) }))} onChange={(workers) => void saveSettings({ workers })} className="w-20" /></Line>
           <Line label="FFmpeg" hint={info.ffmpeg ? `Version ${info.ffmpeg.version}, found automatically` : "Not found. Install it with winget install Gyan.FFmpeg, or choose its folder."}>{!info.ffmpeg && <button className="btn" onClick={() => void act("detect_ffmpeg")}>Check again</button>}<button className="btn" onClick={async () => { const d = await open({ directory: true, title: "Choose the folder containing ffmpeg.exe" }); if (d) await saveSettings({ ffmpegDir: d }); }}>Choose folder…</button></Line>
         </Group>

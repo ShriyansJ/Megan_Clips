@@ -6,6 +6,7 @@ import { act, openViewer, useStore } from "../lib/store";
 import { Confirm, Empty, PageHead } from "../ui/bits";
 import { Name } from "../ui/Brand";
 import { ClipMedia, GameLabel, useTitle } from "../ui/ClipCard";
+import { CopiesSection } from "../ui/Copies";
 import { StorageByGame } from "./Overview";
 
 /** Same length to the hundredth and the same recording time: almost certainly the same recording twice. */
@@ -47,6 +48,7 @@ export function Storage() {
       <PageHead title="Storage Manager" sub={`${plural(clips.length, "clip")} using ${bytes(total)}${cache?.diskFree != null ? `, with ${bytes(cache.diskFree)} free on the drive` : ""}`} />
       <div className="max-w-[1100px] space-y-10 px-7 pb-16">
         <StorageByGame />
+        <CopiesSection ids={clips.map((c) => c.id)} />
         {dupes.length > 0 && (
           <section>
             <h2 className="h-sec">Possible duplicates</h2>

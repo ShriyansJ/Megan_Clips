@@ -106,7 +106,7 @@ function Done({ made }: { made: Exported }) {
   </>;
 }
 
-function Choice({ on, onClick, title, hint, disabled }: { on: boolean; onClick: () => void; title: string; hint: string; disabled?: boolean }) {
+export function Choice({ on, onClick, title, hint, disabled }: { on: boolean; onClick: () => void; title: string; hint: string; disabled?: boolean }) {
   return (
     <button role="radio" aria-checked={on} disabled={disabled} onClick={onClick}
       className={`rounded-lg border px-3 py-2 text-left transition-colors ${on ? "border-accent bg-accent-soft" : "border-line-2 hover:bg-white/5"}`}>

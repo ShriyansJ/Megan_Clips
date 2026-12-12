@@ -1,4 +1,5 @@
-import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Play, Plus, RotateCw, ScanEye, Send, Tag, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Play, Plus, RotateCw, ScanEye, Send, Tag, X } from "lucide-react";
+import { openCopies } from "./Copies";
 import { openDiscord } from "./Discord";
 import { useMemo, useState } from "react";
 import { plural } from "../lib/format";
@@ -91,6 +92,7 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
         {line}
         {one && <MenuItem icon={<ScanEye size={14} />} onClick={run(() => go({ page: "similar", id: clip.id }))}>Find similar clips</MenuItem>}
         {one && <MenuItem icon={<Send size={14} />} onClick={run(() => openDiscord(clip.id))}>Post on Discord…</MenuItem>}
+        <MenuItem icon={<Minimize2 size={14} />} onClick={run(() => openCopies(ids))}>{one ? "Make a smaller copy…" : "Make smaller copies…"}</MenuItem>
         <MenuItem icon={<RotateCw size={14} />} onClick={run(() => void act("reanalyse", { ids }, `Queued ${plural(ids.length, "clip")} for AI`))}>Analyse again</MenuItem>
         {one && <>
           {line}
@@ -118,6 +120,7 @@ export function SelectionBar({ all }: { all: number[] }) {
           <button className="btn btn-ghost" onClick={open("game")}><Gamepad2 size={15} />Set game</button>
           <button className="btn btn-ghost" onClick={() => setAsk({ kind: "tag", ids })}><Tag size={15} />Tag</button>
           <button className="btn btn-ghost" onClick={open("collection")}><Layers size={15} />Collect</button>
+          <button className="btn btn-ghost" onClick={() => openCopies(ids)}><Minimize2 size={15} />Make smaller</button>
           <button className="btn btn-ghost" onClick={() => void setFavourite(ids, !allFav)}><Heart size={15} fill={allFav ? "currentColor" : "none"} />{allFav ? "Unfavourite" : "Favourite"}</button>
           {ids.length < all.length && <button className="btn btn-ghost" onClick={() => selectAll(all)}>Select all</button>}
           <button className="btn btn-ghost btn-icon" aria-label="Clear selection" onClick={clearSelection}><X size={16} /></button>

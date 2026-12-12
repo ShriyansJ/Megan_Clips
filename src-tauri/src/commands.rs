@@ -295,6 +295,46 @@ pub fn cancel_model_download(core: Ctx) {
     core.cancel_download.store(true, Ordering::Relaxed);
 }
 
+// ---------------------------------------------------------------- smaller copies
+
+#[tauri::command(async)]
+pub fn copies_folder(core: Ctx) -> Reply<PathBuf> {
+    Ok(crate::copies::folder(&core)?)
+}
+
+#[tauri::command(async)]
+pub fn make_copies(core: Ctx, ids: Vec<i64>, strength: u32) -> Reply<crate::copies::Requested> {
+    Ok(crate::copies::request(&core, &ids, strength)?)
+}
+
+#[tauri::command(async)]
+pub fn copies_status(core: Ctx) -> Reply<Option<crate::copies::Batch>> {
+    Ok(crate::copies::status(&core)?)
+}
+
+#[tauri::command(async)]
+pub fn dismiss_copies(core: Ctx, batch: i64) -> Reply {
+    Ok(crate::copies::dismiss(&core, batch)?)
+}
+
+#[tauri::command(async)]
+pub fn stop_copies(core: Ctx) -> Reply {
+    Ok(crate::copies::stop(&core)?)
+}
+
+#[tauri::command(async)]
+pub fn show_copies(core: Ctx, batch: i64) -> Reply {
+    core.app.opener().reveal_item_in_dir(crate::copies::show(&core, batch)?)?;
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn add_copies_to_library(core: Ctx, batch: i64) -> Reply {
+    let folder = crate::copies::batch_folder(&core, batch)?;
+    library::add_folders(&core, &[folder.to_string_lossy().into_owned()])?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------- folders
 
 /// For someone with no clips yet: makes the folder clips are saved to and adds it to the library.

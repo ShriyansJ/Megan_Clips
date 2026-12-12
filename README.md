@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.1.4_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.1.5_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -41,6 +41,10 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
    **Save trimmed copy**. The original stays as it was.
    **Post it on Discord.** Press **D** (or the paper plane), pick your upload limit, and MEGAN makes a copy that fits and
    copies it for you: press **Ctrl+V** in Discord to attach it.
+   **Make clips smaller.** Right-click any clips (or select them all) and choose **Make smaller copies**, or use the button
+   in **Storage Manager**. MEGAN makes smaller copies in `Videos\MEGAN Compressed` one at a time, pausing while you play,
+   then tells you where the copies and the originals are. The originals are never touched: delete them yourself once
+   you're happy with the copies, or keep both.
 9. **Keep it running.** Closing the window while clipping is on keeps MEGAN in the tray by the clock, so the hotkeys
    still work. Right-click the tray icon to save a clip or quit.
 10. **Stay up to date.** When a new version is out, the sidebar says so. Click **Update**, and MEGAN installs it and opens
@@ -49,7 +53,9 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 **Make it yours.** Settings → Appearance changes the app's name and picture.
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
-fullscreen is open, MEGAN pauses sorting your library so your game gets the whole PC, and carries on when you stop. If the
+fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and
+carries on when you stop. To let it keep working while you play, turn on Settings → Processing → **Keep working while I
+play**. If the
 Recorder says the picture is black, the game is in exclusive fullscreen; switch it to borderless or windowed.
 If MEGAN says Windows won't let it save in a folder, Windows Security's Controlled folder access is blocking it: allow
 MEGAN under Virus & threat protection → Ransomware protection, or choose another folder in **Clip Settings**. If you

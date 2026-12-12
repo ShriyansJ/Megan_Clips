@@ -206,7 +206,7 @@ fn remember_folder(core: &Core, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn is_inside(dir: &Path, root: &Path) -> bool {
+pub fn is_inside(dir: &Path, root: &Path) -> bool {
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
     lower(dir).starts_with(lower(root))
 }

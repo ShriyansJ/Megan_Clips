@@ -16,7 +16,7 @@ export type Game = {
 export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: number | null; available: boolean };
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
-  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean;
+  workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean; workWhilePlaying: boolean;
   clip: ClipSettings;
 };
 export type ClipSettings = {
@@ -51,6 +51,11 @@ export type AccountState = {
 };
 export type Collection = { id: number; name: string; createdAt: number; clips: number[] };
 export type Counts = { queued: number; running: number; done: number; failed: number };
+/** A batch of smaller copies: how far along it is, or what it made. Sizes are in bytes. */
+export type CopyBatch = {
+  id: number; folder: string; total: number; done: number; skipped: number; failed: number; waiting: number; current: string | null;
+  before: number; after: number; originals: [string, number][]; problems: [string, string][]; paused: boolean; inLibrary: boolean; seen: boolean;
+};
 export type QueueInfo = {
   discovered: number; index: Counts; classify: Counts; highlight: Counts; categorised: number; needsReview: number; unsorted: number; perMinute: number;
 };
