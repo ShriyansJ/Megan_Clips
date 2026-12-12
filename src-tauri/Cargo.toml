@@ -1,6 +1,6 @@
 [package]
 name = "megan"
-version = "1.1.7"
+version = "1.1.8"
 description = "MEGAN - personal AI-powered video clip library"
 edition = "2021"
 rust-version = "1.92"
