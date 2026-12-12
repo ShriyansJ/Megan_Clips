@@ -1,10 +1,13 @@
-import { CalendarHeart, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
+import { CalendarHeart, ChevronLeft, ChevronRight, Play, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, type Clip, type Game } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, footage, plural } from "../lib/format";
 import { go, openViewer, setWall, useGameMap, useStore } from "../lib/store";
 import { Empty, gameColour, Select } from "../ui/bits";
-import { ClipCard, GameLabel } from "../ui/ClipCard";
+import { useName } from "../ui/Brand";
+import { ClipCard, GameLabel, thumbUrl } from "../ui/ClipCard";
+import { PHOTOS } from "../ui/Photos";
+import { ShareDialog, type ShareData } from "../ui/SharePicture";
 import { isDesktop } from "./Games";
 
 /** A month as one number, 202611 for November 2026, so it fits in a route. */
@@ -96,7 +99,8 @@ function Figure({ value, label, change }: { value: string; label: string; change
 }
 
 export function RecapPage({ id }: { id?: number }) {
-  const clips = useStore((s) => s.clips), games = useGameMap();
+  const clips = useStore((s) => s.clips), games = useGameMap(), cache = useStore((s) => s.info!.cacheDir), appName = useName();
+  const [sharing, setSharing] = useState<ShareData | null>(null);
   const months = useMemo(() => [...new Set(clips.map((c) => monthOf(c.recordedAt)))].sort((a, b) => b - a), [clips]);
   const now = monthOf(Date.now());
   // Opens on the last month that's over; this month so far is one step to the right.
@@ -130,8 +134,23 @@ export function RecapPage({ id }: { id?: number }) {
     ...(copies.length ? [{ value: bytes(freed), label: "freed by smaller copies", change: `From ${plural(copies.length, "copy", "copies")}` }] : []),
   ];
 
+  // A snapshot of this month for the picture, so it isn't redrawn while the dialog is open.
+  const share = (): ShareData => {
+    const pick = r.pick?.clip, game = pick?.gameId != null ? games.get(pick.gameId) : null, most = Math.max(...r.days.map((d) => d.length));
+    return {
+      month: monthName(k), year: Math.floor(k / 100), appName, subtitle: live ? `${monthName(k)} ${Math.floor(k / 100)}, so far` : `${monthName(k)} ${Math.floor(k / 100)}`,
+      photo: PHOTOS[((k % 100) - 1) % PHOTOS.length],
+      figures: figures.slice(0, 4).map(({ value, label }) => ({ value, label })),
+      pick: pick && r.pick ? { thumb: pick.cacheKey ? thumbUrl(cache, pick.cacheKey) : null, title: clipTitle(pick, game?.name).text, why: r.pick.why, game: game?.name ?? "Unsorted", colour: gameColour(game) } : null,
+      games: r.games.map((x) => ({ name: x.game?.name ?? "Unsorted", colour: gameColour(x.game), clips: x.clips.length })),
+      days: r.days.map((d) => d.length), firstWeekday: (first(k).getDay() + 6) % 7,
+      busiest: most ? dayName(k, r.days.findIndex((d) => d.length === most) + 1) : null, streak: r.streak,
+    };
+  };
+
   return (
     <div data-scroller className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      {sharing && <ShareDialog data={sharing} onClose={() => setSharing(null)} />}
       <div className="px-7 pb-14">
         <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pt-[clamp(56px,15vh,160px)] pb-7">
           <div className="min-w-0 animate-in" key={k}>
@@ -140,6 +159,7 @@ export function RecapPage({ id }: { id?: number }) {
             <p className="num mt-2 text-text/80">{live ? `So far: 1 to ${today} ${monthName(k)}` : `1 to ${daysIn(k)} ${monthName(k, true)}`}{r.pick && `, with ${r.pick.why.replace(/^Your /, "your ").replace(/^A /, "a ")}`}</p>
           </div>
           <div className="flex items-center gap-1.5">
+            <button className="btn mr-2 backdrop-blur-md" onClick={() => setSharing(share())}><Share2 size={15} />Share</button>
             <button className="btn btn-icon backdrop-blur-md" aria-label="Month before" title="Month before" disabled={at >= months.length - 1} onClick={() => setK(months[at + 1])}><ChevronLeft size={17} /></button>
             <Select label="Month" value={k} onChange={(v) => setK(v)} options={months.map((m) => ({ value: m, label: monthName(m, true) }))} className="backdrop-blur-md" />
             <button className="btn btn-icon backdrop-blur-md" aria-label="Month after" title="Month after" disabled={at <= 0} onClick={() => setK(months[at - 1])}><ChevronRight size={17} /></button>

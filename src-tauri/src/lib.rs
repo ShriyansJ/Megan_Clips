@@ -138,6 +138,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::show_copies,
             commands::copy_places,
             commands::copy_savings,
+            commands::save_picture,
             commands::copy_of,
             commands::reveal_copy,
             commands::add_copies_to_library,

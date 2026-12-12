@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.1.8_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.1.9_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -54,7 +54,8 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 **Monthly Recap.** Under **Discover → Monthly Recap**, each month gets a page of your real clips: how many you made, your
 clip of the month, a calendar of the days you clipped, the games you played, the time of day you clip most and your best
-rounds. Once a month is over, Overview says its recap is ready.
+rounds. Once a month is over, Overview says its recap is ready. **Share** turns the month into a picture with Megan behind
+it, square for a post or tall for a story: save it, or copy it and paste it straight into Discord.
 
 **Make it yours.** Settings → Appearance changes the app's name and picture. A photo of Megan sits behind every page, a
 different one each time MEGAN opens; Settings → Megan turns it off.
