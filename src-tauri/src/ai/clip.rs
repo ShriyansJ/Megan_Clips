@@ -87,7 +87,8 @@ fn gpu_session(env: &Environment, path: &Path) -> Result<Session> {
 }
 
 fn cpu_session(env: &Environment, path: &Path) -> Result<Session> {
-    let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(1, 8));
+    // A quarter of the processor at most, so the PC stays quick while clips are sorted.
+    let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 4).clamp(1, 4));
     Session::builder(env).map_err(e)?.with_intra_threads(threads).map_err(e)?.commit_from_file(path).map_err(e)
 }
 

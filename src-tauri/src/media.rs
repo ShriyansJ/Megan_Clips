@@ -23,12 +23,23 @@ pub struct Tools {
     pub version: String,
 }
 
+thread_local! {
+    static BACKGROUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Marks this thread as doing background work: its FFmpeg runs only when nothing else wants the processor.
+pub fn background_thread() {
+    BACKGROUND.with(|b| b.set(true));
+}
+
 pub fn command(exe: &Path) -> Command {
     let mut c = Command::new(exe);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+        // Library work yields to everything (IDLE); what you asked for just now still comes before it (BELOW_NORMAL).
+        let priority = if BACKGROUND.with(|b| b.get()) { 0x0000_0040 } else { 0x0000_4000 };
+        c.creation_flags(0x0800_0000 | priority); // CREATE_NO_WINDOW
     }
     c.stdin(Stdio::null());
     c
@@ -211,7 +222,7 @@ enum Seek {
 /// Decodes one real frame per (index, timestamp) to `<index>.jpg`. Some may be missing afterwards.
 fn decode(tools: &Tools, src: &Path, dir: &Path, wanted: &[(usize, f64)], scale: &str, seek: Seek) -> Result<()> {
     let mut c = command(&tools.ffmpeg);
-    c.args(["-v", "error", "-nostdin", "-y"]);
+    c.args(["-v", "error", "-nostdin", "-y", "-filter_threads", "1"]);
     for (_, t) in wanted {
         match seek {
             Seek::Keyframe => c.args(["-threads", "1", "-skip_frame", "nokey", "-noaccurate_seek"]),
@@ -220,7 +231,9 @@ fn decode(tools: &Tools, src: &Path, dir: &Path, wanted: &[(usize, f64)], scale:
         c.args(["-ss", &format!("{t:.3}"), "-i"]).arg(src);
     }
     for (n, (i, _)) in wanted.iter().enumerate() {
-        c.args(["-map", &format!("{n}:v:0"), "-frames:v", "1", "-vf", scale, "-q:v", "2"]).arg(dir.join(format!("{i}.jpg")));
+        // Full-range colour, as JPEG wants: otherwise the encoder often refuses the picture, and every clip falls back to
+        // the slow exact pass. One thread each, rather than one per processor for each of the ten.
+        c.args(["-map", &format!("{n}:v:0"), "-frames:v", "1", "-vf", scale, "-pix_fmt", "yuvj420p", "-q:v", "2", "-threads", "1"]).arg(dir.join(format!("{i}.jpg")));
     }
     run(c, Duration::from_secs(120)).map(drop)
 }
@@ -313,7 +326,7 @@ fn save_strip(frames: &[(f64, image::DynamicImage)], duration: f64, dest: &Path)
 /// Streams decoded RGB frames to `each` without keeping more than one in memory.
 pub fn raw_frames(tools: &Tools, src: &Path, filter: &str, frame_bytes: usize, duration: f64, mut each: impl FnMut(usize, &[u8])) -> Result<()> {
     let mut c = command(&tools.ffmpeg);
-    c.args(["-v", "error", "-nostdin", "-hwaccel", "auto", "-i"]).arg(src);
+    c.args(["-v", "error", "-nostdin", "-filter_threads", "2", "-threads", "2", "-hwaccel", "auto", "-i"]).arg(src);
     c.args(["-map", "0:v:0", "-vf", filter, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]);
     let mut child = c.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().context("could not start FFmpeg")?;
     let mut out = child.stdout.take().unwrap();
@@ -388,5 +401,22 @@ mod tests {
         let t = sample_times(30.0, 6);
         assert_eq!(t.len(), 6);
         assert!(t[0] > 0.0 && t[5] < 30.0);
+    }
+
+    #[test]
+    #[ignore = "needs clips: MEGAN_CLIPS=a.mp4|b.mp4 MEGAN_OUT=folder"]
+    fn real_thumbnails_take_the_quick_path() {
+        let tools = find_tools(None).expect("ffmpeg");
+        let out = PathBuf::from(std::env::var("MEGAN_OUT").unwrap());
+        for (n, clip) in std::env::var("MEGAN_CLIPS").unwrap().split('|').enumerate() {
+            let src = Path::new(clip);
+            let duration = probe(&tools, src).unwrap().duration;
+            let quick = extract(&tools, src, &out, &sample_times(duration, STRIP_FRAMES), "scale='min(480,iw)':-2", Seek::Keyframe).unwrap();
+            assert!(quick.len() * 2 >= STRIP_FRAMES, "{clip}: only {} of {STRIP_FRAMES} quick pictures", quick.len());
+            make_thumbs(&tools, src, &out, &format!("t{n}"), duration, 480).unwrap();
+            let thumb = image::open(thumb_path(&out, &format!("t{n}"))).unwrap().to_luma8();
+            let (lo, hi) = thumb.pixels().fold((255, 0), |(lo, hi), p| (lo.min(p.0[0]), hi.max(p.0[0])));
+            println!("{clip}: {} quick pictures, brightness {lo} to {hi}", quick.len());
+        }
     }
 }

@@ -261,8 +261,7 @@ pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) 
             .context("the graphics card could not be used")?;
         let (device, context) = (device.context("no device")?, context.context("no context")?);
         let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
-        let dxgi: IDXGIDevice = device.cast()?;
-        let _ = dxgi.SetGPUThreadPriority(7); // a game at 100% must not starve the recording
+        let dxgi: IDXGIDevice = device.cast()?; // normal graphics priority: the game you're playing comes first
 
         let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let item: GraphicsCaptureItem = match p.source {
@@ -293,8 +292,8 @@ pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) 
         let session = pool.CreateCaptureSession(&item)?;
         allow_borderless();
         let _ = session.SetIsBorderRequired(false);
-        // Half a frame: a 240 Hz game does not need copying 240 times a second.
-        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: SECOND / i64::from(p.fps) / 2 });
+        // Just under one frame: a 240 Hz game is copied about as often as it's recorded, not 240 times a second.
+        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: SECOND / i64::from(p.fps) * 9 / 10 });
         session.StartCapture().context("Windows would not start recording this")?;
         let result = record(p, buffer, out, stop, &pool, &mut converter, &mut encoder, (whole.Width, whole.Height), crop);
         close(session, pool);

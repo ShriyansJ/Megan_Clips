@@ -44,7 +44,8 @@ export const hotkeyLabel = (keys: string) => keys.split("+").map((k) => KEYS[k] 
 function useClippingInfo() {
   const [info, setInfo] = useState<ClippingInfo | null>(null);
   const load = () => void call<ClippingInfo>("clipping_info").then(setInfo).catch(console.error);
-  useEffect(() => { load(); const t = setInterval(load, 1000); return () => clearInterval(t); }, []);
+  // Not while the window is minimised or hidden behind a game.
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 1000); return () => clearInterval(t); }, []);
   return [info, load] as const;
 }
 
@@ -57,6 +58,7 @@ function Preview({ live }: { live: boolean }) {
     if (!live) { setSrc(null); return; }
     let url: string | null = null, gone = false;
     const load = async () => {
+      if (document.hidden) return; // each picture is copied off the graphics card, so only when someone can see it
       const data = await call<ArrayBuffer>("clipping_preview").catch(() => null);
       if (gone || !data?.byteLength) return;
       const next = URL.createObjectURL(new Blob([data], { type: "image/jpeg" }));
@@ -169,7 +171,7 @@ function Source({ clip }: { clip: ClipSettings }) {
   useEffect(() => {
     const load = () => void call<ClipChoices>("clipping_choices").then(setChoices).catch(console.error);
     load();
-    const t = setInterval(load, 2500);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 2500);
     return () => clearInterval(t);
   }, [clip.always, clip.never]);
   const closed = clip.app && !choices?.apps.some((a) => a.exe.toLowerCase() === clip.app!.toLowerCase());
@@ -329,7 +331,7 @@ function MicPicker({ chosen }: { chosen: string | null }) {
   useEffect(() => {
     const load = () => void call<ClipChoices>("clipping_choices").then((c) => setMics(c.mics)).catch(console.error);
     load();
-    const t = setInterval(load, 4000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 4000);
     return () => clearInterval(t);
   }, []);
   if (!mics) return null;

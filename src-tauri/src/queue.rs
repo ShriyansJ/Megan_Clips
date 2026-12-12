@@ -37,6 +37,7 @@ pub fn start(core: &Arc<Core>) {
 }
 
 fn worker(core: Arc<Core>, n: u8) {
+    background();
     let mut seen = 0;
     let mut reader: Option<ocr::Ocr> = None;
     loop {
@@ -64,19 +65,33 @@ fn worker(core: Arc<Core>, n: u8) {
     }
 }
 
+/// Library work gives way to everything else: processor, disk and memory.
+fn background() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
+    media::background_thread();
+    // SAFETY: only changes how this thread is scheduled.
+    if let Err(e) = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) } {
+        tracing::debug!("background priority: {e}");
+    }
+}
+
 fn claim(core: &Core) -> Result<Option<Job>> {
+    // A game, or anything filling the screen, needs the processor, graphics card and disk more than the library does.
+    // Thumbnails wait too: the clip is safe on disk and is sorted the moment you stop playing.
+    if crate::recorder::in_a_game(core) {
+        return Ok(None);
+    }
     let ai = core.model_ready();
-    let playing = crate::recorder::playing(core); // a game needs the graphics card and memory more than we do
     let conn = core.db.lock();
     // Thumbnails first: the library should look complete before AI work starts.
     Ok(conn
         .query_row(
             "UPDATE jobs SET status='running', attempts=attempts+1, started_at=?1, error=NULL WHERE id=(
                SELECT j.id FROM jobs j JOIN clips c ON c.id=j.clip_id
-               WHERE j.status='queued' AND c.missing=0 AND (j.kind<>'classify' OR ?2) AND (j.kind='index' OR NOT ?3)
+               WHERE j.status='queued' AND c.missing=0 AND (j.kind<>'classify' OR ?2)
                ORDER BY CASE j.kind WHEN 'index' THEN 0 WHEN 'classify' THEN 1 ELSE 2 END, c.mtime DESC LIMIT 1)
              RETURNING id,clip_id,kind",
-            params![now_ms(), ai, playing],
+            params![now_ms(), ai],
             |r| Ok(Job { id: r.get(0)?, clip_id: r.get(1)?, kind: r.get(2)? }),
         )
         .optional()?)

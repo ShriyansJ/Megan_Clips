@@ -415,9 +415,11 @@ pub fn status(core: &Core) -> Status {
 }
 
 /// Whether you are in the middle of the game or app being clipped. Heavy work waits until you aren't.
-pub fn playing(core: &Core) -> bool {
-    let s = lock(&core.recorder.session);
-    matches!(s.as_ref().map(|s| s.plan.params.source), Some(video::Source::Window(h)) if h == apps::foreground())
+/// Whether you're playing right now: a game, or anything fullscreen, is in front, whether or not it's being clipped.
+pub fn in_a_game(core: &Core) -> bool {
+    let clipped = matches!(lock(&core.recorder.session).as_ref().map(|s| s.plan.params.source), Some(video::Source::Window(h)) if h == apps::foreground());
+    let s = core.settings().clip;
+    clipped || apps::game_in_front(&s.always, &s.never)
 }
 
 /// Seconds held and bytes used right now.

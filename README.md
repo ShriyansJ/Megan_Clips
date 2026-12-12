@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.1.3_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.1.4_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -48,7 +48,8 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 **Make it yours.** Settings → Appearance changes the app's name and picture.
 
-**Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. If the
+**Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
+fullscreen is open, MEGAN pauses sorting your library so your game gets the whole PC, and carries on when you stop. If the
 Recorder says the picture is black, the game is in exclusive fullscreen; switch it to borderless or windowed.
 If MEGAN says Windows won't let it save in a folder, Windows Security's Controlled folder access is blocking it: allow
 MEGAN under Virus & threat protection → Ransomware protection, or choose another folder in **Clip Settings**. If you

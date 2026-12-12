@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -119,6 +119,38 @@ pub fn windows(always: &[String], never: &[String]) -> Vec<App> {
 
 pub fn foreground() -> isize {
     unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// Whether the window in front is a game, or fills its whole screen like a fullscreen game or film does.
+pub fn game_in_front(always: &[String], never: &[String]) -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() {
+            return false;
+        }
+        if describe(h).is_some_and(|a| is_game(&a.exe, &windows_games(), always, never)) {
+            return true;
+        }
+        // The desktop and taskbar fill the screen too, and aren't in the way of anything.
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(h, &mut class).max(0) as usize;
+        if matches!(String::from_utf16_lossy(&class[..len]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") || IsIconic(h).as_bool() {
+            return false;
+        }
+        let (mut r, mut m) = (RECT::default(), MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() });
+        let screen = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        GetWindowRect(h, &mut r).is_ok()
+            && GetMonitorInfoW(screen, &mut m).as_bool()
+            && r.left <= m.rcMonitor.left
+            && r.top <= m.rcMonitor.top
+            && r.right >= m.rcMonitor.right
+            && r.bottom >= m.rcMonitor.bottom
+    }
 }
 
 fn is_game(exe: &str, known: &HashSet<String>, always: &[String], never: &[String]) -> bool {
