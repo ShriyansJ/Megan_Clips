@@ -86,6 +86,15 @@
 }
 
 /* Cherry light from one corner and honey from the other, whatever the picture's own colours are. */
+/* Megan behind the whole window: darker where the words are, with a sheen across the top like glass. */
+.megan-wall { filter: blur(9px) saturate(1.2); transform: scale(1.05); }
+.megan-tint { background: linear-gradient(to right, rgb(16 11 11 / 0.62), rgb(16 11 11 / 0.32) 45%, rgb(16 11 11 / 0.1)), linear-gradient(to top, rgb(16 11 11 / 0.55), transparent 40%); }
+.megan-gloss {
+  background:
+    linear-gradient(118deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.03) 26%, transparent 40%),
+    linear-gradient(118deg, transparent 52%, rgb(255 255 255 / 0.06) 56%, transparent 62%),
+    radial-gradient(70% 55% at 88% 0%, rgb(255 196 210 / 0.16), transparent 70%);
+}
 .cherry-light { background: radial-gradient(58% 62% at 0% 0%, rgb(214 31 76 / 0.3), transparent), radial-gradient(45% 50% at 100% 100%, rgb(196 118 52 / 0.14), transparent); }
 
 /* Light from the picture behind a page, and the picture itself. */

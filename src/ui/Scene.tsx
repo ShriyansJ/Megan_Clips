@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fileUrl, type Clip } from "../lib/api";
 import { setScene, useStore, type Scene } from "../lib/store";
 import { Preview, previewFrom, thumbUrl } from "./ClipCard";
+import { PHOTOS } from "./Photos";
 
 /** What a clip looks like behind a page. */
 export const useClipScene = (clip: Clip | null | undefined, image?: string | null) => {
@@ -25,6 +26,20 @@ export function Glow({ src, className = "" }: { src: string | null; className?: 
     return () => { img.onload = null; };
   }, [src]);
   return <canvas ref={ref} width={32} height={18} aria-hidden className={`glow pointer-events-none absolute inset-0 size-full ${className}`} />;
+}
+
+/** A photo of Megan, blurred and glossy, behind the whole window. Fades in and from one photo to the next. */
+export function MeganWall() {
+  const at = useStore((s) => s.wall);
+  if (at == null) return null;
+  const p = PHOTOS[at % PHOTOS.length];
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 animate-[fade_0.8s_ease-out] overflow-hidden">
+      <img key={p.src} src={p.src} alt="" className="megan-wall absolute inset-0 size-full animate-[fade_0.8s_ease-out] object-cover" style={{ objectPosition: p.focus }} />
+      <div className="megan-tint absolute inset-0" />
+      <div className="megan-gloss absolute inset-0" />
+    </div>
+  );
 }
 
 /** Light from the page's picture, behind the whole window. Pages without one keep a trace of the last. */

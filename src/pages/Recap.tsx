@@ -2,10 +2,9 @@ import { CalendarHeart, ChevronLeft, ChevronRight, Play, X } from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, type Clip, type Game } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, footage, plural } from "../lib/format";
-import { go, openViewer, useGameMap, useStore } from "../lib/store";
+import { go, openViewer, setWall, useGameMap, useStore } from "../lib/store";
 import { Empty, gameColour, Select } from "../ui/bits";
 import { ClipCard, GameLabel } from "../ui/ClipCard";
-import { useClipScene } from "../ui/Scene";
 import { isDesktop } from "./Games";
 
 /** A month as one number, 202611 for November 2026, so it fits in a route. */
@@ -88,7 +87,7 @@ const Head = ({ title, note }: { title: string; note?: ReactNode }) => (
 /** A headline number and how it compares with the month before. */
 function Figure({ value, label, change }: { value: string; label: string; change?: string | null }) {
   return (
-    <div className="card px-4 py-3.5">
+    <div className="card !border-white/10 !bg-white/[0.06] px-4 py-3.5 backdrop-blur-md">
       <p className="num font-display text-[28px] leading-none font-medium tracking-[-0.03em]">{value}</p>
       <p className="mt-1.5 text-muted">{label}</p>
       {change && <p className="num mt-2 text-[12.5px] text-faint">{change}</p>}
@@ -110,7 +109,9 @@ export function RecapPage({ id }: { id?: number }) {
   const r = useMemo(() => (k ? recapOf(clips, k, games) : null), [clips, k, games]);
   // A month that isn't over is compared with the same days of the one before, so it isn't always behind.
   const p = useMemo(() => (k ? recapOf(clips, before(k), games, live ? today : undefined) : null), [clips, k, games, live, today]);
-  useClipScene(r?.pick?.clip);
+  // Each month has its own photo of Megan behind it, the same one every time you come back to it.
+  useEffect(() => { setWall(k ? (k % 100) - 1 : null); }, [k]);
+  useEffect(() => () => setWall(null), []);
   if (!k || !r || !p) return <Empty title="Nothing to recap yet">Once you have clips, each month gets its own recap here.</Empty>;
 
   const at = months.indexOf(k), was = monthName(before(k)), than = live ? `this point in ${was}` : was;

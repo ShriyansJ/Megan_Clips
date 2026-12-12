@@ -37,13 +37,15 @@ type State = {
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
   scene: Scene | null;
+  /** A photo of Megan behind the whole window, by its place in PHOTOS, on pages that have one. */
+  wall: number | null;
   clipping: ClipStatus | null;
 };
 
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, clipping: null,
+  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, clipping: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -192,6 +194,7 @@ export const setFilters = (f: Partial<Filters>) => set((s) => ({ filters: { ...s
 export const openViewer = (id: number, list: number[], at?: number) => set({ viewer: { id, list, at }, menu: null });
 export const closeViewer = () => set({ viewer: null });
 export const setScene = (scene: Scene | null) => set({ scene });
+export const setWall = (wall: number | null) => set({ wall });
 export const clearSelection = () => set({ selected: new Set(), anchor: null });
 
 export function select(id: number, list: number[], mode: "toggle" | "range") {

@@ -10,7 +10,7 @@ import { Logo, useName } from "./Brand";
 import { InstallButton } from "../pages/AccountSettings";
 import { CopiesNow } from "./Copies";
 import { clippedName } from "../pages/Clipping";
-import { Ambient, Backdrop, ViewerLight } from "./Scene";
+import { Ambient, Backdrop, MeganWall, ViewerLight } from "./Scene";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
   { title: "Library", items: [
@@ -34,7 +34,7 @@ const PARENT: Partial<Record<Page, Page>> = { game: "games", collection: "collec
 
 function Sidebar() {
   const name = useName();
-  const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed);
+  const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed), wall = useStore((s) => s.wall != null);
   const queue = useStore((s) => s.queue), paused = useStore((s) => s.info?.settings.paused), model = useStore((s) => s.info?.model.state);
   const current = PARENT[page] ?? page;
   const indexing = queue ? queue.index.queued + queue.index.running : 0;
@@ -48,7 +48,7 @@ function Sidebar() {
   const keyTrouble = useStore((s) => s.clipping?.hotkeyTrouble?.filter(Boolean).length ?? 0);
   const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0, "clip-keys": keyTrouble };
   return (
-    <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col bg-side/70 transition-[width] duration-200 ease-out ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
+    <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col transition-[width,background-color] duration-200 ease-out ${wall ? "border-r border-white/10 bg-side/30 backdrop-blur-2xl" : "bg-side/70"} ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
         <Logo size={38} className="pointer-events-none" />
         {!collapsed && <span className={`pointer-events-none min-w-0 font-display font-semibold tracking-[0.02em] ${name.length > 10 ? "line-clamp-2 text-[13px] leading-[1.25] break-words" : "truncate text-[16px]"}`}>{name}</span>}
@@ -185,6 +185,7 @@ export function Toasts() {
 export function Shell({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   return (
     <div className="relative isolate flex h-full overflow-hidden">
+      <MeganWall />
       <Ambient />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
