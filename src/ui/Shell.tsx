@@ -10,7 +10,7 @@ import { Logo, useName } from "./Brand";
 import { InstallButton } from "../pages/AccountSettings";
 import { CopiesNow } from "./Copies";
 import { clippedName } from "../pages/Clipping";
-import { Ambient, Backdrop, MeganWall, ViewerLight } from "./Scene";
+import { Ambient, Backdrop, MeganWall, useWallPhoto, ViewerLight } from "./Scene";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
   { title: "Library", items: [
@@ -34,7 +34,7 @@ const PARENT: Partial<Record<Page, Page>> = { game: "games", collection: "collec
 
 function Sidebar() {
   const name = useName();
-  const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed), wall = useStore((s) => s.wall != null);
+  const page = useStore((s) => s.route.page), collapsed = useStore((s) => s.prefs.collapsed), wall = useWallPhoto() != null;
   const queue = useStore((s) => s.queue), paused = useStore((s) => s.info?.settings.paused), model = useStore((s) => s.info?.model.state);
   const current = PARENT[page] ?? page;
   const indexing = queue ? queue.index.queued + queue.index.running : 0;
@@ -183,8 +183,9 @@ export function Toasts() {
 }
 
 export function Shell({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
+  const wall = useWallPhoto() != null;
   return (
-    <div className="relative isolate flex h-full overflow-hidden">
+    <div className={`relative isolate flex h-full overflow-hidden ${wall ? "has-wall" : ""}`}>
       <MeganWall />
       <Ambient />
       <Sidebar />

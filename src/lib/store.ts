@@ -14,11 +14,11 @@ export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", fa
 export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
-type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean };
+type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 
@@ -37,7 +37,7 @@ type State = {
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
   scene: Scene | null;
-  /** A photo of Megan behind the whole window, by its place in PHOTOS, on pages that have one. */
+  /** A page's own photo of Megan, by its place in PHOTOS, in place of the one behind every page. */
   wall: number | null;
   clipping: ClipStatus | null;
 };

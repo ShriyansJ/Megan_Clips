@@ -28,9 +28,22 @@ export function Glow({ src, className = "" }: { src: string | null; className?: 
   return <canvas ref={ref} width={32} height={18} aria-hidden className={`glow pointer-events-none absolute inset-0 size-full ${className}`} />;
 }
 
-/** A photo of Megan, blurred and glossy, behind the whole window. Fades in and from one photo to the next. */
+/** The photo behind every page: a different one each time MEGAN opens. */
+const OPENED = (() => {
+  const n = (Number(localStorage.getItem("megan.wall-photo") ?? -1) + 1) % PHOTOS.length;
+  localStorage.setItem("megan.wall-photo", String(n));
+  return n;
+})();
+
+/** Which photo of Megan is behind the window right now, or null with the background turned off. A page's own photo wins. */
+export const useWallPhoto = () => {
+  const own = useStore((s) => s.wall), on = useStore((s) => s.prefs.wall);
+  return on ? own ?? OPENED : null;
+};
+
+/** A photo of Megan, lightly blurred and glossy, behind the whole window. Fades in and from one photo to the next. */
 export function MeganWall() {
-  const at = useStore((s) => s.wall);
+  const at = useWallPhoto();
   if (at == null) return null;
   const p = PHOTOS[at % PHOTOS.length];
   return (

@@ -3,7 +3,7 @@ import { FolderPlus, FolderSync, Images, Trash2 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Folder } from "../lib/api";
 import { ago } from "../lib/format";
-import { act, go, saveSettings, useStore } from "../lib/store";
+import { act, go, saveSettings, setPrefs, useStore } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
 import { PhotosViewer } from "../ui/Photos";
@@ -33,7 +33,7 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 }
 
 export function SettingsPage() {
-  const info = useStore((s) => s.info!), s = info.settings;
+  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall);
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
   const app = useName(), [picture, setPicture] = useState<string | null>(null), [photos, setPhotos] = useState(false);
   const db = [{ name: "Library backup", extensions: ["db"] }];
@@ -108,6 +108,7 @@ export function SettingsPage() {
         </Group>
 
         <Group title="Megan">
+          <Line label="Megan behind every page" hint="A different photo each time you open the app. Monthly Recap has its own for each month."><Switch label="Megan behind every page" on={wall} onChange={(wall) => setPrefs({ wall })} /></Line>
           <Line label="Photos of Megan" hint="Go through the photos from the sign-in screen, as large as they'll go."><button className="btn" onClick={() => setPhotos(true)}><Images size={15} />View photos</button></Line>
         </Group>
         <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
