@@ -864,6 +864,25 @@ pub fn set_hero_image(core: Ctx, image: Option<String>) -> Reply {
     swap_picture(&core, dest, |s| &mut s.hero_image)
 }
 
+/// For the screensaver: seconds since the last key press or mouse movement anywhere on the PC, and whether a game (or
+/// anything fullscreen) is in front, in which case it never starts.
+#[tauri::command]
+pub fn idle(core: Ctx) -> Reply<(f64, bool)> {
+    Ok((idle_seconds(), crate::recorder::in_a_game(&core)))
+}
+
+fn idle_seconds() -> f64 {
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: fills in a struct we own and sized.
+    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+        return 0.0;
+    }
+    // Both count milliseconds since Windows started and wrap together every 49 days, so the difference stays right.
+    (unsafe { GetTickCount() }.wrapping_sub(info.dwTime)) as f64 / 1000.0
+}
+
 /// Copies your own picture for the opening into MEGAN's artwork folder and says where it went; no picture just deletes
 /// the copy it replaces. Which photo the opening shows is kept with the window's preferences, so it's known the moment
 /// the window opens, before the library has loaded.

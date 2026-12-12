@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type CopyBatch, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
 import { bestLabel, bytes, clipLength } from "./format";
+import type { SeasonPick } from "../ui/Season";
 
 export type Page =
   | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
@@ -16,11 +17,12 @@ export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () =>
 export type Scene = { src: string; clip?: Clip };
 type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean; /** The opening as the window appears. */ intro: boolean; /** Her photo changes every few seconds. */ slides: boolean;
   /** The opening's photo: null for a different sharp one each time, a place in PHOTOS, or -1 for your own picture. */ introPick: number | null;
-  /** MEGAN's copy of your own opening picture. */ introImage: string | null; /** Today's photo of Megan on Overview. */ daily: boolean };
+  /** MEGAN's copy of your own opening picture. */ introImage: string | null; /** Today's photo of Megan on Overview. */ daily: boolean;
+  /** Minutes away before the screensaver, or 0 for never. */ saver: number; /** What drifts across the window: the month's, one in particular, or nothing. */ season: SeasonPick };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true, saver: 5, season: "month" };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 
@@ -44,12 +46,16 @@ type State = {
   /** Where the slideshow behind the pages is, or null before it has moved. */
   slide: number | null;
   clipping: ClipStatus | null;
+  /** The screensaver is showing. */
+  saver: boolean;
+  /** A game, or anything fullscreen, is in front, so nothing moves for nothing. */
+  gaming: boolean;
 };
 
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, slide: null, clipping: null,
+  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, slide: null, clipping: null, saver: false, gaming: false,
 }));
 const { setState: set, getState: get } = useStore;
 

@@ -21,6 +21,7 @@ import { Shell, Toasts, WindowControls } from "./ui/Shell";
 import { CopiesDialog, CopiesReport } from "./ui/Copies";
 import { DiscordDialog } from "./ui/Discord";
 import { Viewer } from "./ui/Viewer";
+import { Screensaver } from "./ui/Screensaver";
 
 const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "clip-settings"]);
 
@@ -82,5 +83,6 @@ export function App() {
     <CopiesDialog />
     <CopiesReport />
     <Toasts />
+    <Screensaver />
   </>;
 }

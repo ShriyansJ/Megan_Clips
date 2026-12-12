@@ -11,6 +11,7 @@ import { InstallButton } from "../pages/AccountSettings";
 import { CopiesNow } from "./Copies";
 import { clippedName } from "../pages/Clipping";
 import { Ambient, Backdrop, MeganWall, useWallPhoto, ViewerLight } from "./Scene";
+import { Season, useEffectNow } from "./Season";
 
 const NAV: { title: string; items: { page: Page; label: string; icon: typeof Home }[] }[] = [
   { title: "Library", items: [
@@ -183,7 +184,7 @@ export function Toasts() {
 }
 
 export function Shell({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
-  const wall = useWallPhoto() != null;
+  const wall = useWallPhoto() != null, effect = useEffectNow(), resting = useStore((s) => s.saver);
   return (
     <div className={`relative isolate flex h-full overflow-hidden ${wall ? "has-wall" : ""}`}>
       <MeganWall />
@@ -191,6 +192,7 @@ export function Shell({ children, overlay }: { children: ReactNode; overlay?: Re
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <Backdrop />
+        {effect && !overlay && <Season effect={effect} paused={resting} />}
         {overlay && <ViewerLight />}
         <div className="relative"><TopBar /></div>
         <main className="relative min-h-0 flex-1"><div className={`h-full ${overlay ? "invisible" : ""}`}>{children}</div>{overlay}</main>

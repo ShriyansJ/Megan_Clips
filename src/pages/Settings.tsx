@@ -8,6 +8,8 @@ import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
 import { IntroPicker, IntroThumb } from "../ui/IntroPicker";
 import { PhotosViewer } from "../ui/Photos";
+import { showScreensaver } from "../ui/Screensaver";
+import { EFFECTS, EFFECT_NAMES, MONTHS, thisMonth, type SeasonPick } from "../ui/Season";
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
@@ -34,7 +36,7 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 }
 
 export function SettingsPage() {
-  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint), intro = useStore((s) => s.prefs.intro), slides = useStore((s) => s.prefs.slides), pick = useStore((s) => s.prefs.introPick), ownIntro = useStore((s) => s.prefs.introImage), daily = useStore((s) => s.prefs.daily);
+  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint), intro = useStore((s) => s.prefs.intro), slides = useStore((s) => s.prefs.slides), pick = useStore((s) => s.prefs.introPick), ownIntro = useStore((s) => s.prefs.introImage), daily = useStore((s) => s.prefs.daily), saver = useStore((s) => s.prefs.saver), season = useStore((s) => s.prefs.season);
   const [picking, setPicking] = useState(false);
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
   const app = useName(), [picture, setPicture] = useState<string | null>(null), [photos, setPhotos] = useState(false);
@@ -116,6 +118,13 @@ export function SettingsPage() {
           <Line label="Opening" hint="Megan's eye opens onto her photo for a moment each time the window opens. Click or press any key to skip it."><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
           <Line label="Opening photo" hint={pick === -1 && ownIntro ? "Your own picture." : pick != null && pick >= 0 ? `Always photo ${pick + 1} of Megan.` : "A different sharp photo of Megan each time."}><IntroThumb /><button className="btn" onClick={() => setPicking(true)}>Choose…</button></Line>
           <Line label="Megan on Overview" hint="A sharp photo of her beside your latest clip, a different one each day. Click it to see them all."><Switch label="Megan on Overview" on={daily} onChange={(daily) => setPrefs({ daily })} /></Line>
+          <Line label="Screensaver" hint={saver ? `After ${saver} minute${saver === 1 ? "" : "s"} away, her photos fill the screen with the time. Move the mouse or press a key to come back. Never while a game is open.` : "Off. Turn it on to see her photos and the time when you've been away for a while."}>
+            <button className="btn btn-ghost" onClick={showScreensaver}>Show it now</button>
+            <Select label="Screensaver" value={saver} options={[{ value: 0, label: "Off" }, ...[1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: `After ${n} min` }))]} onChange={(saver) => setPrefs({ saver })} className="w-36" />
+          </Line>
+          <Line label="Seasons" hint={season === "off" ? "Nothing drifts across the window." : season === "month" ? `${EFFECT_NAMES[thisMonth()]} this month. It changes with the month, from snow in December to fireworks in July. It rests while you play.` : `${EFFECT_NAMES[season]} all year. It rests while you play.`}>
+            <Select<SeasonPick> label="Seasons" value={season} options={[{ value: "month", label: "Follows the month" }, ...EFFECTS.map((e, i) => ({ value: e, label: `${EFFECT_NAMES[e]} (${MONTHS[i]})` })), { value: "off", label: "Off" }]} onChange={(season) => setPrefs({ season })} className="w-56" />
+          </Line>
           <Line label="Photos of Megan" hint="Go through the photos from the sign-in screen, as large as they'll go."><button className="btn" onClick={() => setPhotos(true)}><Images size={15} />View photos</button></Line>
         </Group>
         <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
