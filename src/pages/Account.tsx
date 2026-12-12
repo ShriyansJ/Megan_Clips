@@ -1,10 +1,8 @@
 import { Check, Copy, Eye as Shown, EyeOff, KeyRound, LogIn, UserPlus } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { call, type AccountState } from "../lib/api";
-import one from "../assets/sign-in-1.jpg";
-import two from "../assets/sign-in-2.jpg";
-import three from "../assets/sign-in-3.jpg";
 import { Name } from "../ui/Brand";
+import { Arrow, Dots, PHOTOS, useSlideshow } from "../ui/Photos";
 import { WindowControls } from "../ui/Shell";
 
 const MIN_PASSWORD = 8;
@@ -34,35 +32,32 @@ export function AccountPage({ state, onSignedIn }: { state: AccountState; onSign
   );
 }
 
-/** Each photo and the point to keep in view when it's cropped to fit. */
-const PHOTOS = [{ src: one, focus: "46% 28%" }, { src: two, focus: "50% 36%" }, { src: three, focus: "44% 38%" }];
 const TURN_MS = 7000;
 
 /** Megan, large, fading into the page. A different photo each time it opens, then the next every few seconds.
- *  Hidden when the window is too narrow to fit her beside the form. */
+ *  The small arrows and the dots go through them by hand. Hidden when the window is too narrow to fit her beside the form. */
 function Portrait() {
-  const [at, setAt] = useState(() => {
+  const { at, step, show } = useSlideshow(() => {
     const next = (Number(localStorage.getItem("sign-in-photo") ?? -1) + 1) % PHOTOS.length;
     localStorage.setItem("sign-in-photo", String(next));
     return next;
-  });
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setAt((i) => (i + 1) % PHOTOS.length), TURN_MS);
-    return () => clearInterval(t);
-  }, []);
+  }, TURN_MS);
   return (
     <div data-tauri-drag-region className="relative hidden h-full w-[44%] max-w-[680px] shrink-0 overflow-hidden bg-black min-[900px]:block">
       {PHOTOS.map((p, i) => (
-        <img key={p.src} src={p.src} alt="" draggable={false} style={{ objectPosition: p.focus }}
-          className={`pointer-events-none absolute inset-0 size-full object-cover transition-[opacity,scale] ease-out select-none ${i === at ? "scale-100 opacity-100 duration-[1400ms]" : "scale-[1.04] opacity-0 duration-[1400ms]"}`} />
+        <img key={p.src} src={p.src} alt="" draggable={false} decoding="async" style={{ objectPosition: p.focus }}
+          className={`pointer-events-none absolute inset-0 size-full object-cover transition-[opacity,scale] duration-[1400ms] ease-out select-none ${i === at ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"}`} />
       ))}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_58%,var(--color-bg))]" />
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(16_11_11/.35),transparent_22%,transparent_52%,rgb(16_11_11/.92))]" />
       <div className="pointer-events-none absolute right-12 bottom-11 left-11">
         <p className="font-display text-[46px] leading-none font-semibold tracking-[0.04em] break-words"><Name /></p>
         <p className="mt-3 text-[15px] text-text/75">Beautiful chaos, sorted.</p>
-        <div className="mt-5 flex gap-1.5">{PHOTOS.map((p, i) => <span key={p.src} className={`h-1 rounded-full transition-all duration-500 ${i === at ? "w-6 bg-text/85" : "w-1.5 bg-text/30"}`} />)}</div>
+        <div className="pointer-events-auto mt-4 flex w-fit items-center gap-2.5">
+          <Arrow small back onClick={() => step(-1)} />
+          <Dots at={at} onPick={show} />
+          <Arrow small onClick={() => step(1)} />
+        </div>
       </div>
     </div>
   );

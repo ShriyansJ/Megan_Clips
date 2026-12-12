@@ -208,16 +208,16 @@ fn encode(core: &Core, tools: &Tools, (name, args): Encoder, src: &Path, probe: 
     }
     graph += ",format=yuv420p[v]";
     // Every sound track becomes one, so a microphone recorded on its own track is still heard.
-    match probe.audio_tracks {
-        0 => {}
-        1 => graph += ";[0:a:0]aresample=48000[a]",
-        n => {
-            let inputs: String = (0..n).map(|i| format!("[0:a:{i}]")).collect();
-            graph += &format!(";{inputs}amix=inputs={n}:normalize=0,aresample=48000[a]");
+    match probe.audio.as_slice() {
+        [] => {}
+        [one] => graph += &format!(";[0:a:{one}]aresample=48000[a]"),
+        tracks => {
+            let inputs: String = tracks.iter().map(|i| format!("[0:a:{i}]")).collect();
+            graph += &format!(";{inputs}amix=inputs={}:normalize=0,aresample=48000[a]", tracks.len());
         }
     }
     c.args(["-filter_complex", &graph, "-map", "[v]"]);
-    if probe.audio_tracks > 0 {
+    if !probe.audio.is_empty() {
         c.args(["-map", "[a]", "-c:a", "aac", "-b:a", &plan.audio_bps.to_string(), "-ac", "2"]);
     }
     let rate = plan.video_bps;
@@ -337,6 +337,7 @@ mod tests {
             video_codec: "hevc".into(),
             audio_codec: Some("aac".into()),
             audio_tracks: 1,
+            audio: vec![0],
             bitrate: Some(bitrate),
             container: "mp4".into(),
             source_title: None,

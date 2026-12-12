@@ -27,7 +27,7 @@ fn e(err: impl std::fmt::Display) -> anyhow::Error {
 impl Clip {
     pub fn load(data: &Path) -> Result<Self> {
         let dir = model::dir(data);
-        let env = ort::init().with_name("megan").with_telemetry(false).build().map_err(e)?;
+        let env = environment()?;
         let visual_path = dir.join("visual.onnx");
         let (visual, device) = match gpu_session(&env, &visual_path) {
             Ok(s) => (s, "GPU (DirectML)"),
@@ -73,6 +73,18 @@ impl Clip {
         let (_, v) = out[0].try_extract_tensor::<f32>().map_err(e)?;
         Ok(normalise(v.to_vec()))
     }
+}
+
+/// ONNX Runtime allows one environment per process, ever: making another, even after the first is dropped, fails with
+/// "only one environment is allowed per process". The model is unloaded when idle and loaded again later, so the
+/// environment is made once and kept.
+fn environment() -> Result<Environment> {
+    static ENV: std::sync::Mutex<Option<Environment>> = std::sync::Mutex::new(None);
+    let mut env = ENV.lock().unwrap_or_else(|p| p.into_inner());
+    if env.is_none() {
+        *env = Some(ort::init().with_name("megan").with_telemetry(false).build().map_err(e)?);
+    }
+    Ok(env.clone().unwrap())
 }
 
 fn gpu_session(env: &Environment, path: &Path) -> Result<Session> {
@@ -121,4 +133,20 @@ pub fn to_blob(v: &[f32]) -> Vec<u8> {
 
 pub fn from_blob(b: &[u8]) -> Vec<f32> {
     b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs the model: MEGAN_DATA=the library folder"]
+    fn the_model_loads_again_after_being_unloaded() {
+        let data = PathBuf::from(std::env::var("MEGAN_DATA").unwrap());
+        for round in 1..=3 {
+            let mut clip = Clip::load(&data).unwrap_or_else(|e| panic!("load {round}: {e:#}"));
+            assert_eq!(clip.embed_image(vec![0.1; 3 * SIDE * SIDE]).unwrap().len(), 512);
+            println!("load {round} on {}", clip.device);
+        } // each one dropped, as when MEGAN unloads it after being idle
+    }
 }

@@ -1,11 +1,12 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { FolderPlus, FolderSync, Trash2 } from "lucide-react";
+import { FolderPlus, FolderSync, Images, Trash2 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Folder } from "../lib/api";
 import { ago } from "../lib/format";
 import { act, go, saveSettings, useStore } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
+import { PhotosViewer } from "../ui/Photos";
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
@@ -34,7 +35,7 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 export function SettingsPage() {
   const info = useStore((s) => s.info!), s = info.settings;
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
-  const app = useName(), [picture, setPicture] = useState<string | null>(null);
+  const app = useName(), [picture, setPicture] = useState<string | null>(null), [photos, setPhotos] = useState(false);
   const db = [{ name: "Library backup", extensions: ["db"] }];
   const images = [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }];
   const logo = async () => setPicture(await open({ title: "Choose an app picture", filters: images }));
@@ -105,8 +106,13 @@ export function SettingsPage() {
           <Line label="Thumbnail and playback cache" hint="See what the app stores, and clear it."><button className="btn" onClick={() => go({ page: "storage" })}>Storage Manager</button></Line>
           <Line label="Data and logs" hint={<span className="selectable break-all">{info.dataDir}</span>}><button className="btn" onClick={() => void act("open_data_folder")}>Open folder</button></Line>
         </Group>
+
+        <Group title="Megan">
+          <Line label="Photos of Megan" hint="Go through the photos from the sign-in screen, as large as they'll go."><button className="btn" onClick={() => setPhotos(true)}><Images size={15} />View photos</button></Line>
+        </Group>
         <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
       </div>
+      {photos && <PhotosViewer onClose={() => setPhotos(false)} />}
       {picture && <PictureDialog path={picture} onClose={() => setPicture(null)} />}
       {removing && <Confirm title="Remove this folder?" action="Remove folder" body={<><span className="text-text">{removing.path}</span> leaves your library. The videos stay on your PC, and tags and corrections come back if you add it again.</>} onClose={() => setRemoving(null)} onYes={() => void act("remove_folder", { id: removing.id }, "Folder removed")} />}
       {restoring && <Confirm title="Restore this backup?" action="Restore" body="Your current games, tags, favourites and collections are replaced. A copy of the current library is saved in the app's data folder first." onClose={() => setRestoring(null)} onYes={() => void act("restore_database", { src: restoring }, "Library restored")} />}

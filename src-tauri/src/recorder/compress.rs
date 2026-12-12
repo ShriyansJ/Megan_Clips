@@ -23,21 +23,25 @@ const NVIDIA_DECODE: &[&str] = &["-hwaccel", "cuda", "-hwaccel_output_format", "
 /// Name, decoding options, encoding options.
 type Encoder = (&'static str, &'static [&'static str], &'static [&'static str]);
 
-/// The first encoder that works on this PC, found once with a fraction of a second of test picture.
-fn encoder(tools: &Tools) -> Option<Encoder> {
-    static FOUND: Mutex<Option<Option<Encoder>>> = Mutex::new(None);
+/// Whether this PC can use `encoder` at all, from a fraction of a second of test picture.
+fn works(tools: &Tools, (name, _, args): &Encoder) -> bool {
+    let mut c = media::command(&tools.ffmpeg);
+    c.args(["-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=60:d=0.5", "-pix_fmt", "yuv420p", "-c:v", name]);
+    c.args(*args).args(["-b:v", "2000000", "-f", "null", "-"]);
+    media::run(c, Duration::from_secs(30)).is_ok()
+}
+
+/// Every encoder that works on this PC, best first, found once.
+fn encoders(tools: &Tools) -> Vec<Encoder> {
+    static FOUND: Mutex<Option<Vec<Encoder>>> = Mutex::new(None);
     let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
-    *found.get_or_insert_with(|| {
-        let works = |(name, _, args): &Encoder| {
-            let mut c = media::command(&tools.ffmpeg);
-            c.args(["-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=60:d=0.5", "-pix_fmt", "yuv420p", "-c:v", name]);
-            c.args(*args).args(["-b:v", "2000000", "-f", "null", "-"]);
-            media::run(c, Duration::from_secs(30)).is_ok()
-        };
-        let chosen = ENCODERS.into_iter().find(works);
-        tracing::info!("clips are compressed with {:?}", chosen.map(|e| e.0));
-        chosen
-    })
+    found
+        .get_or_insert_with(|| {
+            let usable: Vec<Encoder> = ENCODERS.into_iter().filter(|e| works(tools, e)).collect();
+            tracing::info!("clips are compressed with {:?}", usable.iter().map(|e| e.0).collect::<Vec<_>>());
+            usable
+        })
+        .clone()
 }
 
 /// `mbps` is for 1080p at 60 frames; bigger or faster pictures get proportionally more, as the recorder does.
@@ -55,15 +59,49 @@ pub fn compress(tools: &Tools, src: &Path, dest: &Path, mbps: u32) -> Result<()>
 /// Re-encodes `src` as HEVC at `rate` bits a second, optionally only from `start` to `end` seconds, frame-accurately.
 /// `src` is only ever read. The result is checked for length, sound tracks and size before this returns.
 pub fn encode(tools: &Tools, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
-    let found = encoder(tools).context("this PC has no HEVC encoder FFmpeg can use")?;
-    // Some videos can't be decoded on the graphics card; those are read by the processor instead.
-    encode_with(tools, found, true, src, before, dest, rate, range).or_else(|e| {
-        if found.1.is_empty() {
-            return Err(e);
+    let mut usable = encoders(tools);
+    if usable.is_empty() {
+        bail!("this PC has no HEVC encoder FFmpeg can use");
+    }
+    // One that refused a recording this session goes to the back, so it isn't tried first on every clip.
+    let refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    usable.sort_by_key(|e| refused.contains(&e.0));
+    encode_any(tools, &usable, src, before, dest, rate, range)
+}
+
+/// Encoders that passed the quick test but then refused a real recording.
+static REFUSED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// Tries each encoder in turn until one makes a good copy: a graphics card's encoder can pass the quick test and still
+/// refuse a real recording, and the processor's encoder at the end of the list takes anything.
+#[allow(clippy::too_many_arguments)]
+fn encode_any(tools: &Tools, usable: &[Encoder], src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
+    let mut first_problem = None;
+    for (i, &encoder) in usable.iter().enumerate() {
+        // Some videos can't be decoded on the graphics card; those are read by the processor instead.
+        let decodes = if encoder.1.is_empty() { &[false][..] } else { &[true, false][..] };
+        for &gpu_decode in decodes {
+            match encode_with(tools, encoder, gpu_decode, src, before, dest, rate, range) {
+                Ok(()) => {
+                    if i > 0 {
+                        tracing::info!("{} was made with {} instead", src.display(), encoder.0);
+                    }
+                    REFUSED.lock().unwrap_or_else(|e| e.into_inner()).retain(|n| *n != encoder.0);
+                    return Ok(());
+                }
+                Err(e) => {
+                    tracing::warn!("{} with {} ({}): {e:#}", src.display(), encoder.0, if gpu_decode { "graphics card decoding" } else { "processor decoding" });
+                    first_problem.get_or_insert(e);
+                }
+            }
         }
-        tracing::info!("decoding on the processor instead: {e:#}");
-        encode_with(tools, found, false, src, before, dest, rate, range)
-    })
+        let mut refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+        if !refused.contains(&encoder.0) {
+            refused.push(encoder.0);
+        }
+    }
+    let _ = std::fs::remove_file(dest); // only ever our own unfinished file
+    Err(first_problem.unwrap())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -80,7 +118,14 @@ fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, s
     if let Some((start, end)) = range {
         c.args(["-t", &format!("{:.3}", end - start)]);
     }
-    c.args(["-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0", "-c:v", name]).args(args);
+    c.args(["-map", "0:v:0"]);
+    for track in &before.audio {
+        c.args(["-map", &format!("0:a:{track}")]); // only tracks with sound in them: an empty one can't be copied
+    }
+    c.args(["-map_metadata", "0", "-c:v", name]).args(args);
+    if !(gpu_decode && !decode.is_empty()) {
+        c.args(["-pix_fmt", "yuv420p"]); // 8-bit, as each encoder was tested with; some refuse what a recording has
+    }
     c.args(["-b:v", &rate.to_string(), "-maxrate", &(rate * 8 / 5).to_string(), "-bufsize", &(rate * 2).to_string()]);
     // Say which colours these are, as the recorder does, so every player shows them as they were on screen.
     c.args(["-bsf:v", "hevc_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]);
@@ -100,4 +145,27 @@ fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, s
         bail!("the new copy didn't match: expected {wanted:.2} s, got {:.2} s", after.duration);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs a clip: MEGAN_IN=clip.mp4 MEGAN_OUT=folder"]
+    fn another_encoder_takes_over_when_one_refuses_a_recording() {
+        let tools = media::find_tools(None).unwrap();
+        let (src, out) = (std::env::var("MEGAN_IN").unwrap(), std::path::PathBuf::from(std::env::var("MEGAN_OUT").unwrap()));
+        let before = media::probe(&tools, Path::new(&src)).unwrap();
+        println!("sound tracks with sound: {:?}", before.audio);
+        // Whichever this PC can't use goes first, as AMD's did on a friend's PC; the rest must still make the copy.
+        let unusable: Vec<Encoder> = ENCODERS.into_iter().filter(|e| !works(&tools, e)).take(1).collect();
+        let order: Vec<Encoder> = unusable.iter().copied().chain(encoders(&tools)).collect();
+        println!("trying {:?}", order.iter().map(|e| e.0).collect::<Vec<_>>());
+        let dest = out.join("fallback.mp4");
+        encode_any(&tools, &order, Path::new(&src), &before, &dest, bitrate(6, before.width, before.height, before.fps), None).unwrap();
+        let after = media::probe(&tools, &dest).unwrap();
+        assert_eq!(after.audio_tracks as usize, before.audio.len());
+        println!("made {} bytes, {} s, {} sound tracks", std::fs::metadata(&dest).unwrap().len(), after.duration, after.audio_tracks);
+    }
 }

@@ -109,10 +109,26 @@ pub fn run(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
     let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
     if !status.success() {
         let text = String::from_utf8_lossy(&err);
-        let last = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("unknown FFmpeg error");
-        bail!("{}", last.trim());
+        tracing::debug!("FFmpeg failed: {}", text.chars().take(4000).collect::<String>());
+        bail!("{}", cause(&text));
     }
     Ok(out)
+}
+
+/// The line of FFmpeg's complaint that says what went wrong. Its last lines are only "Nothing was written" and the like.
+fn cause(text: &str) -> String {
+    const ONLY_AFTERMATH: &[&str] = &[
+        "Nothing was written", "Conversion failed", "Task finished with error", "Terminating thread with error", "Error sending frames to consumers",
+        "Could not open encoder before EOF", "Error while filtering", "Error marking filters as finished", "Error closing", "Exiting normally",
+    ];
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let line = lines.iter().find(|l| !ONLY_AFTERMATH.iter().any(|a| l.contains(a))).or(lines.last()).copied().unwrap_or("unknown FFmpeg error");
+    // "[vost#0:0/hevc_amf @ 000001a5b4bad040] [enc:hevc_amf @ …] Error…": the brackets only say where.
+    let mut said = line;
+    while let Some(rest) = said.strip_prefix('[').and_then(|s| s.split_once("] ")).map(|(_, r)| r) {
+        said = rest;
+    }
+    said.to_owned()
 }
 
 // ---------------------------------------------------------------- metadata
@@ -125,7 +141,10 @@ pub struct Probe {
     pub fps: f64,
     pub video_codec: String,
     pub audio_codec: Option<String>,
+    /// Sound tracks with something in them.
     pub audio_tracks: i64,
+    /// Which sound tracks those are, counting every sound track from 0: `0:a:N` to FFmpeg.
+    pub audio: Vec<usize>,
     pub bitrate: Option<i64>,
     pub container: String,
     pub source_title: Option<String>,
@@ -145,7 +164,18 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<Probe> {
         .iter()
         .find(|s| s["codec_type"] == "video" && s["disposition"]["attached_pic"] != 1)
         .context("This file contains no video, only other streams.")?;
-    let audio: Vec<_> = streams.iter().filter(|s| s["codec_type"] == "audio").collect();
+    let all_audio: Vec<_> = streams.iter().filter(|s| s["codec_type"] == "audio").collect();
+    // Some recorders keep a sound track with nothing in it (AMD ReLive's microphone track, for one). FFmpeg can't copy
+    // one of those, and nothing would be heard from it anyway.
+    // MP4 counts the frames in every track that has any, so a missing count there means an empty track.
+    let counted = video["nb_frames"].as_str().is_some_and(|n| n != "0");
+    let heard: Vec<usize> = (0..all_audio.len())
+        .filter(|&i| match all_audio[i]["nb_frames"].as_str() {
+            Some(n) => n != "0",
+            None => !counted,
+        })
+        .collect();
+    let audio: Vec<_> = heard.iter().map(|&i| all_audio[i]).collect();
     let num = |v: &serde_json::Value| v.as_str().and_then(|s| s.parse::<f64>().ok());
     let ratio = |v: &serde_json::Value| {
         let (a, b) = v.as_str()?.split_once('/')?;
@@ -178,6 +208,7 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<Probe> {
         video_codec: video["codec_name"].as_str().unwrap_or("unknown").into(),
         audio_codec: audio.first().and_then(|a| a["codec_name"].as_str()).map(Into::into),
         audio_tracks: audio.len() as i64,
+        audio: heard,
         bitrate: num(&v["format"]["bit_rate"]).map(|b| b as i64),
         container: v["format"]["format_long_name"].as_str().unwrap_or("").into(),
         source_title: tag("title"),
@@ -418,5 +449,17 @@ mod tests {
             let (lo, hi) = thumb.pixels().fold((255, 0), |(lo, hi), p| (lo.min(p.0[0]), hi.max(p.0[0])));
             println!("{clip}: {} quick pictures, brightness {lo} to {hi}", quick.len());
         }
+    }
+
+    #[test]
+    fn the_real_reason_is_shown_not_the_aftermath() {
+        let said = "[vost#0:0/hevc_amf @ 000001a5b4bad040] [enc:hevc_amf @ 000001a5b4bae000] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.
+[vf#0:0 @ 000001a5b4bad1c0] Error sending frames to consumers: Invalid argument
+[vf#0:0 @ 000001a5b4bad1c0] Task finished with error: Invalid argument
+[out#0/mp4 @ 000001a5b4bad040] Nothing was written into output file, because at least one of its streams received no packets.
+";
+        assert_eq!(cause(said), "Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.");
+        assert_eq!(cause("[out#0/mp4 @ 0] Nothing was written into output file\n"), "Nothing was written into output file"); // all there is
+        assert_eq!(cause(""), "unknown FFmpeg error");
     }
 }
