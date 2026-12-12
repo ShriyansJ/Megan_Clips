@@ -8,25 +8,29 @@ const FILES = Object.fromEntries(
 
 /** Photos of Megan, each with the point to keep in view when it's cropped to fit. */
 export const PHOTOS = ([
-  "46% 28%", "50% 36%", "44% 38%", "52% 42%", "45% 18%", "58% 30%", "33% 26%", "50% 45%", "53% 22%", "52% 32%", "54% 40%", "49% 35%", "50% 22%",
-  "45% 35%", "48% 28%", "50% 12%", "50% 38%", "45% 25%", "45% 20%", "42% 22%", "55% 30%", "55% 25%", "45% 18%", "65% 25%", "40% 20%", "50% 15%", "45% 15%",
-  "22% 28%", "52% 30%", "50% 22%", "50% 30%", "48% 30%", "55% 25%", "45% 22%", "60% 25%", "45% 22%", "45% 35%", "50% 40%", "50% 15%", "55% 25%",
+  "46% 28%", "50% 36%", "44% 38%", "52% 42%", "45% 18%", "58% 30%", "33% 26%", "50% 45%", "53% 22%", "52% 32%",
+  "54% 40%", "49% 35%", "50% 22%", "45% 35%", "48% 28%", "50% 12%", "50% 38%", "45% 25%", "45% 20%", "42% 22%",
+  "55% 30%", "55% 30%", "40% 27%", "65% 25%", "34% 28%", "50% 15%", "45% 15%", "22% 28%", "52% 30%", "50% 34%",
+  "50% 30%", "48% 30%", "55% 25%", "45% 22%", "62% 30%", "44% 32%", "45% 35%", "50% 40%", "50% 15%", "55% 25%",
 ]).map((focus, i) => ({ src: FILES[i + 1], focus }));
 
-/** Whether photo `i` is showing or next to the one that is: the only ones worth keeping in the page. */
-export const nearby = (i: number, at: number) => { const d = Math.abs(i - at); return d <= 1 || d === PHOTOS.length - 1; };
+/** The photos sharp enough to fill the sign-in screen. The rest are too small or soft at that size, but look fine behind the app. */
+export const SIGN_IN_PHOTOS = [1, 9, 10, 12, 13, 16, 17, 18, 19, 22, 24, 28, 29, 31, 32, 33, 40].map((n) => PHOTOS[n - 1]);
+
+/** Whether photo `i` of `count` is showing or next to the one that is: the only ones worth keeping in the page. */
+export const nearby = (i: number, at: number, count = PHOTOS.length) => { const d = Math.abs(i - at); return d <= 1 || d === count - 1; };
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Which photo is showing. Moves on by itself every `ms` while `playing`; going back or forward by hand restarts the wait. */
-export function useSlideshow(start: number | (() => number), ms: number, playing = true) {
+export function useSlideshow(start: number | (() => number), ms: number, playing = true, count = PHOTOS.length) {
   const [at, setAt] = useState(start);
   useEffect(() => {
     if (!playing || still()) return;
-    const t = setTimeout(() => setAt((i) => (i + 1) % PHOTOS.length), ms);
+    const t = setTimeout(() => setAt((i) => (i + 1) % count), ms);
     return () => clearTimeout(t);
-  }, [at, ms, playing]);
-  const step = useCallback((by: number) => setAt((i) => (i + by + PHOTOS.length) % PHOTOS.length), []);
+  }, [at, ms, playing, count]);
+  const step = useCallback((by: number) => setAt((i) => (i + by + count) % count), [count]);
   return { at, step, show: setAt };
 }
 
@@ -38,10 +42,8 @@ export const Arrow = ({ back, small, onClick, className = "" }: { back?: boolean
   </button>
 );
 
-/** One dot per photo, or a count once there are too many. Click a dot to jump to it. */
-export const Dots = ({ at, onPick }: { at: number; onPick: (i: number) => void }) => PHOTOS.length > 14 ? (
-  <span className="num min-w-12 text-center text-[12.5px] text-white/80 [text-shadow:0_1px_3px_rgb(0_0_0/.6)]" aria-live="polite">{at + 1} / {PHOTOS.length}</span>
-) : (
+/** One dot per photo. Click a dot to jump to it. Left out once there are too many to fit; the arrows do the job then. */
+export const Dots = ({ at, onPick }: { at: number; onPick: (i: number) => void }) => PHOTOS.length > 14 ? null : (
   <div className="flex flex-wrap gap-1.5">
     {PHOTOS.map((p, i) => (
       <button key={p.src} type="button" aria-label={`Photo ${i + 1}`} aria-current={i === at} onClick={() => onPick(i)} className="grid h-3 place-items-center">

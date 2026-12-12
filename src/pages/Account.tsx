@@ -2,7 +2,7 @@ import { Check, Copy, Eye as Shown, EyeOff, KeyRound, LogIn, UserPlus } from "lu
 import { useState, type FormEvent, type ReactNode } from "react";
 import { call, type AccountState } from "../lib/api";
 import { Name } from "../ui/Brand";
-import { Arrow, Dots, nearby, PHOTOS, useSlideshow } from "../ui/Photos";
+import { Arrow, nearby, SIGN_IN_PHOTOS as PHOTOS, useSlideshow } from "../ui/Photos";
 import { WindowControls } from "../ui/Shell";
 
 const MIN_PASSWORD = 8;
@@ -35,16 +35,16 @@ export function AccountPage({ state, onSignedIn }: { state: AccountState; onSign
 const TURN_MS = 7000;
 
 /** Megan, large, fading into the page. A different photo each time it opens, then the next every few seconds.
- *  The small arrows and the dots go through them by hand. Hidden when the window is too narrow to fit her beside the form. */
+ *  Only the sharpest photos, as she fills the whole side. The small arrows go through them by hand. Hidden when the window is too narrow to fit her beside the form. */
 function Portrait() {
-  const { at, step, show } = useSlideshow(() => {
+  const { at, step } = useSlideshow(() => {
     const next = (Number(localStorage.getItem("sign-in-photo") ?? -1) + 1) % PHOTOS.length;
     localStorage.setItem("sign-in-photo", String(next));
     return next;
-  }, TURN_MS);
+  }, TURN_MS, true, PHOTOS.length);
   return (
     <div data-tauri-drag-region className="relative hidden h-full w-[44%] max-w-[680px] shrink-0 overflow-hidden bg-black min-[900px]:block">
-      {PHOTOS.map((p, i) => nearby(i, at) && (
+      {PHOTOS.map((p, i) => nearby(i, at, PHOTOS.length) && (
         <img key={p.src} src={p.src} alt="" draggable={false} decoding="async" style={{ objectPosition: p.focus }}
           className={`pointer-events-none absolute inset-0 size-full object-cover transition-[opacity,scale] duration-[1400ms] ease-out select-none ${i === at ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"}`} />
       ))}
@@ -55,7 +55,6 @@ function Portrait() {
         <p className="mt-3 text-[15px] text-text/75">Beautiful chaos, sorted.</p>
         <div className="pointer-events-auto mt-4 flex w-fit items-center gap-2.5">
           <Arrow small back onClick={() => step(-1)} />
-          <Dots at={at} onPick={show} />
           <Arrow small onClick={() => step(1)} />
         </div>
       </div>
