@@ -338,6 +338,14 @@ pub fn places(core: &Core) -> Result<Vec<Place>> {
     Ok(out)
 }
 
+/// Every smaller copy made: when it finished (ms), the original's size and the copy's, for the monthly recap.
+pub fn savings(core: &Core) -> Result<Vec<[i64; 3]>> {
+    let conn = core.db.lock();
+    let mut st = conn.prepare("SELECT finished_at,original_bytes,bytes FROM copies WHERE status='done' AND finished_at IS NOT NULL AND bytes IS NOT NULL")?;
+    let rows = st.query_map([], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// This clip's smaller copy, if it has one that's still there.
 pub fn copy_of(core: &Core, clip: i64) -> Result<Option<PathBuf>> {
     let path: Option<String> = core.db.lock().query_row("SELECT path FROM copies WHERE clip_id=?1 AND status='done'", [clip], |r| r.get(0)).optional()?.flatten();

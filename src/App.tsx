@@ -9,6 +9,7 @@ import { Collections, CollectionPage } from "./pages/Collections";
 import { GameLibrary, GamePage } from "./pages/Games";
 import { Highlights } from "./pages/Highlights";
 import { Overview } from "./pages/Overview";
+import { RecapPage } from "./pages/Recap";
 import { SettingsPage } from "./pages/Settings";
 import { Storage } from "./pages/Storage";
 import { Welcome } from "./pages/Welcome";
@@ -36,6 +37,7 @@ function Page({ route }: { route: Route }) {
     case "recent": return <Recent />;
     case "timeline": return <Timeline />;
     case "highlights": return <Highlights />;
+    case "recap": return <RecapPage id={route.id} />;
     case "search": return <Search />;
     case "similar": return <Similar id={route.id} />;
     case "collections": return <Collections />;

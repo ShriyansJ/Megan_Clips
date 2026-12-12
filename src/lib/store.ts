@@ -5,7 +5,7 @@ import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, ty
 import { bestLabel, bytes, clipLength } from "./format";
 
 export type Page =
-  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "search" | "similar"
+  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
 export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";

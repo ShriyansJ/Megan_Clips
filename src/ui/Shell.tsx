@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ArrowLeft, CalendarHeart, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
   ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -23,7 +23,7 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
     { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
   ] },
   { title: "Discover", items: [
-    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
+    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
   ] },
   { title: "System", items: [
     { page: "import", label: "Import Queue", icon: FolderInput }, { page: "ai", label: "AI Processing", icon: WandSparkles },

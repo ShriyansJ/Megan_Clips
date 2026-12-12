@@ -334,6 +334,11 @@ pub fn copy_places(core: Ctx) -> Reply<Vec<crate::copies::Place>> {
 }
 
 #[tauri::command(async)]
+pub fn copy_savings(core: Ctx) -> Reply<Vec<[i64; 3]>> {
+    Ok(crate::copies::savings(&core)?)
+}
+
+#[tauri::command(async)]
 pub fn copy_of(core: Ctx, id: i64) -> Reply<Option<PathBuf>> {
     Ok(crate::copies::copy_of(&core, id)?)
 }
