@@ -64,7 +64,8 @@ Overview tells you it's there. It has a **Share** picture too.
 **Make it yours.** Settings → Appearance changes the app's name and picture. When MEGAN opens, its cherry eye opens onto
 a sharp photo of Megan, which then softens into the background behind every page. From there the photo changes every
 10 to 15 seconds, and buttons and highlights take their colour from it: blue with a blue photo, pink with a pink one,
-cherry otherwise. Each of these can be turned off in Settings → Megan.
+cherry otherwise. Settings → Megan → Opening photo picks what the opening shows: a different sharp photo each time, one
+photo of Megan every time, or a picture of your own. Each of these can be turned off in Settings → Megan.
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
 fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and

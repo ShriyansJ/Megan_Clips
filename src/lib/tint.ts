@@ -74,13 +74,16 @@ export function photoHue(src: string): Promise<number | null> {
   if (!p) {
     p = new Promise((done) => {
       const img = new Image();
+      img.crossOrigin = "anonymous"; // your own pictures come from the asset protocol, which allows it, so the pixels can be read
       img.onload = () => {
-        const c = document.createElement("canvas");
-        c.width = c.height = 64;
-        const g = c.getContext("2d", { willReadFrequently: true })!;
-        g.drawImage(img, 0, 0, 64, 64);
-        const h = hueOf(g.getImageData(0, 0, 64, 64).data);
-        done(h == null ? null : safeHue(h));
+        try {
+          const c = document.createElement("canvas");
+          c.width = c.height = 64;
+          const g = c.getContext("2d", { willReadFrequently: true })!;
+          g.drawImage(img, 0, 0, 64, 64);
+          const h = hueOf(g.getImageData(0, 0, 64, 64).data);
+          done(h == null ? null : safeHue(h));
+        } catch { done(null); }
       };
       img.onerror = () => done(null);
       img.src = src;

@@ -29,13 +29,28 @@ export function Glow({ src, className = "" }: { src: string | null; className?: 
   return <canvas ref={ref} width={32} height={18} aria-hidden className={`glow pointer-events-none absolute inset-0 size-full ${className}`} />;
 }
 
-/** The first photo when MEGAN opens, a different one each time. Always one of the sharp ones, because the opening
- *  shows it unblurred; the slideshow goes on through all of them after that. */
-export const OPENED = (() => {
+/** The photo you chose for the opening, -1 for your own picture, or null to let MEGAN pick. */
+const chosen = () => {
+  const { introPick, introImage } = useStore.getState().prefs;
+  return introPick === -1 ? (introImage ? -1 : null) : introPick != null && introPick >= 0 && introPick < PHOTOS.length ? introPick : null;
+};
+
+/** The first photo when MEGAN opens: the one you chose, or else a different sharp one each time, because the opening
+ *  shows it unblurred. The slideshow goes on through all of them after that. */
+export const OPENED = chosen() ?? (() => {
   const n = (Number(localStorage.getItem("megan.first-photo") ?? -1) + 1) % SHARP.length;
   localStorage.setItem("megan.first-photo", String(n));
   return SHARP[n];
 })();
+
+/** What the opening shows if it plays again now: your choice as it is now, or else the photo it opened with. */
+export const introPhoto = () => chosen() ?? OPENED;
+
+/** A photo behind the window by its place in PHOTOS, or your own opening picture for -1. */
+export const wallPhoto = (i: number): { src: string; focus: string } => {
+  const own = useStore.getState().prefs.introImage;
+  return i === -1 && own ? { src: fileUrl(own), focus: "50% 50%" } : PHOTOS[((i % PHOTOS.length) + PHOTOS.length) % PHOTOS.length];
+};
 
 /** Which photo of Megan is behind the window right now, or null with the background turned off. A page's own photo wins. */
 export const useWallPhoto = () => {
@@ -84,7 +99,7 @@ export function MeganWall() {
     return () => clearTimeout(t);
   }, [at]);
   // The theme's colour follows the photo: pink for a pink one, blue for a blue one. Cherry without one.
-  const src = at == null ? null : PHOTOS[at % PHOTOS.length].src;
+  const src = at == null ? null : wallPhoto(at).src;
   useEffect(() => {
     if (!src || !tint) { applyTint(null); return; }
     let live = true;
@@ -95,7 +110,7 @@ export function MeganWall() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 animate-[fade_0.8s_ease-out] overflow-hidden">
       {layers.map((i, n) => {
-        const p = PHOTOS[i % PHOTOS.length];
+        const p = wallPhoto(i);
         return <img key={p.src} src={p.src} alt="" className={`megan-wall absolute inset-0 size-full object-cover ${n > 0 ? "animate-[fade_1.6s_ease-in-out]" : ""}`} style={{ objectPosition: p.focus }} />;
       })}
       <div className="megan-tint absolute inset-0" />

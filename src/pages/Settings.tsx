@@ -6,6 +6,7 @@ import { ago } from "../lib/format";
 import { act, go, saveSettings, setPrefs, useStore } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
+import { IntroPicker, IntroThumb } from "../ui/IntroPicker";
 import { PhotosViewer } from "../ui/Photos";
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
@@ -33,7 +34,8 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 }
 
 export function SettingsPage() {
-  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint), intro = useStore((s) => s.prefs.intro), slides = useStore((s) => s.prefs.slides);
+  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint), intro = useStore((s) => s.prefs.intro), slides = useStore((s) => s.prefs.slides), pick = useStore((s) => s.prefs.introPick), ownIntro = useStore((s) => s.prefs.introImage);
+  const [picking, setPicking] = useState(false);
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
   const app = useName(), [picture, setPicture] = useState<string | null>(null), [photos, setPhotos] = useState(false);
   const db = [{ name: "Library backup", extensions: ["db"] }];
@@ -112,11 +114,13 @@ export function SettingsPage() {
           <Line label="Slideshow" hint={wall ? "Her photo changes every 10 to 15 seconds, fading from one to the next. Off keeps one photo until you open the app again." : "Turn on Megan behind every page to use this."}><Switch label="Slideshow" on={wall && slides} disabled={!wall} onChange={(slides) => setPrefs({ slides })} /></Line>
           <Line label="Colours from her photo" hint={wall ? "Buttons, bars and highlights take their colour from the photo behind the app. Off keeps them cherry." : "Turn on Megan behind every page to use this."}><Switch label="Colours from her photo" on={wall && tint} disabled={!wall} onChange={(tint) => setPrefs({ tint })} /></Line>
           <Line label="Opening" hint="Megan's eye opens onto her photo for a moment each time the window opens. Click or press any key to skip it."><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
+          <Line label="Opening photo" hint={pick === -1 && ownIntro ? "Your own picture." : pick != null && pick >= 0 ? `Always photo ${pick + 1} of Megan.` : "A different sharp photo of Megan each time."}><IntroThumb /><button className="btn" onClick={() => setPicking(true)}>Choose…</button></Line>
           <Line label="Photos of Megan" hint="Go through the photos from the sign-in screen, as large as they'll go."><button className="btn" onClick={() => setPhotos(true)}><Images size={15} />View photos</button></Line>
         </Group>
         <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
       </div>
       {photos && <PhotosViewer onClose={() => setPhotos(false)} />}
+      {picking && <IntroPicker onClose={() => setPicking(false)} />}
       {picture && <PictureDialog path={picture} onClose={() => setPicture(null)} />}
       {removing && <Confirm title="Remove this folder?" action="Remove folder" body={<><span className="text-text">{removing.path}</span> leaves your library. The videos stay on your PC, and tags and corrections come back if you add it again.</>} onClose={() => setRemoving(null)} onYes={() => void act("remove_folder", { id: removing.id }, "Folder removed")} />}
       {restoring && <Confirm title="Restore this backup?" action="Restore" body="Your current games, tags, favourites and collections are replaced. A copy of the current library is saved in the app's data folder first." onClose={() => setRestoring(null)} onYes={() => void act("restore_database", { src: restoring }, "Library restored")} />}

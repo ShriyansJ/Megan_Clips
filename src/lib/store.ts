@@ -14,11 +14,13 @@ export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", fa
 export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
-type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean; /** The opening as the window appears. */ intro: boolean; /** Her photo changes every few seconds. */ slides: boolean };
+type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean; /** The opening as the window appears. */ intro: boolean; /** Her photo changes every few seconds. */ slides: boolean;
+  /** The opening's photo: null for a different sharp one each time, a place in PHOTOS, or -1 for your own picture. */ introPick: number | null;
+  /** MEGAN's copy of your own opening picture. */ introImage: string | null };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 

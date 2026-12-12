@@ -164,6 +164,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::delete_game,
             commands::set_game_cover,
             commands::set_hero_image,
+            commands::set_intro_image,
             commands::set_logo_image,
             commands::list_collections,
             commands::save_collection,
