@@ -1,7 +1,7 @@
 {
   "name": "megan",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "MEGAN - personal AI-powered video clip library",
   "scripts": {

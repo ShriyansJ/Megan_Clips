@@ -6,7 +6,7 @@ import { go, openViewer, setWall, useGameMap, useStore } from "../lib/store";
 import { Empty, gameColour, Select } from "../ui/bits";
 import { useName } from "../ui/Brand";
 import { ClipCard, thumbUrl } from "../ui/ClipCard";
-import { PHOTOS } from "../ui/Photos";
+import { PHOTOS, SHARP } from "../ui/Photos";
 import { ShareDialog, type ShareData } from "../ui/SharePicture";
 import { bestOf, Figure, gameRowsOf, Games, Head, Hours, pickOf, Pick, streakOf, tierNote, tiersOf } from "./Recap";
 
@@ -22,8 +22,7 @@ const monthShort = (m: number) => new Date(2000, m, 1).toLocaleDateString(undefi
 const monthLong = (m: number) => new Date(2000, m, 1).toLocaleDateString(undefined, { month: "long" });
 
 /** Each year has its own photo of Megan, always one of the sharpest. */
-const SHARP = [1, 9, 10, 12, 13, 16, 17, 18, 19, 22, 24, 28, 29, 31, 32, 33, 40];
-export const yearPhoto = (y: number) => SHARP[y % SHARP.length] - 1;
+export const yearPhoto = (y: number) => SHARP[y % SHARP.length];
 
 /** Which year's review Overview offers: this one through December, last year's through January. Gone once opened or closed. */
 const SEEN = "megan.year-seen";

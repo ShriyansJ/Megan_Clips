@@ -14,11 +14,11 @@ export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", fa
 export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
-type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean };
+type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean; /** The opening as the window appears. */ intro: boolean; /** Her photo changes every few seconds. */ slides: boolean };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 
@@ -39,13 +39,15 @@ type State = {
   scene: Scene | null;
   /** A page's own photo of Megan, by its place in PHOTOS, in place of the one behind every page. */
   wall: number | null;
+  /** Where the slideshow behind the pages is, or null before it has moved. */
+  slide: number | null;
   clipping: ClipStatus | null;
 };
 
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, clipping: null,
+  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, slide: null, clipping: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -195,6 +197,7 @@ export const openViewer = (id: number, list: number[], at?: number) => set({ vie
 export const closeViewer = () => set({ viewer: null });
 export const setScene = (scene: Scene | null) => set({ scene });
 export const setWall = (wall: number | null) => set({ wall });
+export const setSlide = (slide: number) => set({ slide });
 export const clearSelection = () => set({ selected: new Set(), anchor: null });
 
 export function select(id: number, list: number[], mode: "toggle" | "range") {

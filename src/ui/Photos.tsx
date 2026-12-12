@@ -15,7 +15,8 @@ export const PHOTOS = ([
 ]).map((focus, i) => ({ src: FILES[i + 1], focus }));
 
 /** The photos sharp enough to fill the sign-in screen. The rest are too small or soft at that size, but look fine behind the app. */
-export const SIGN_IN_PHOTOS = [1, 9, 10, 12, 13, 16, 17, 18, 19, 22, 24, 28, 29, 31, 32, 33, 40].map((n) => PHOTOS[n - 1]);
+export const SHARP = [1, 9, 10, 12, 13, 16, 17, 18, 19, 22, 24, 28, 29, 31, 32, 33, 40].map((n) => n - 1);
+export const SIGN_IN_PHOTOS = SHARP.map((i) => PHOTOS[i]);
 
 /** Whether photo `i` of `count` is showing or next to the one that is: the only ones worth keeping in the page. */
 export const nearby = (i: number, at: number, count = PHOTOS.length) => { const d = Math.abs(i - at); return d <= 1 || d === count - 1; };

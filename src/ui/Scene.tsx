@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { fileUrl, type Clip } from "../lib/api";
-import { setScene, useStore, type Scene } from "../lib/store";
+import { setScene, setSlide, useStore, type Scene } from "../lib/store";
 import { Preview, previewFrom, thumbUrl } from "./ClipCard";
 import { applyTint, photoHue, tintFor } from "../lib/tint";
-import { PHOTOS } from "./Photos";
+import { PHOTOS, SHARP } from "./Photos";
 
 /** What a clip looks like behind a page. */
 export const useClipScene = (clip: Clip | null | undefined, image?: string | null) => {
@@ -29,22 +29,60 @@ export function Glow({ src, className = "" }: { src: string | null; className?: 
   return <canvas ref={ref} width={32} height={18} aria-hidden className={`glow pointer-events-none absolute inset-0 size-full ${className}`} />;
 }
 
-/** The photo behind every page: a different one each time MEGAN opens. */
-const OPENED = (() => {
-  const n = (Number(localStorage.getItem("megan.wall-photo") ?? -1) + 1) % PHOTOS.length;
-  localStorage.setItem("megan.wall-photo", String(n));
-  return n;
+/** The first photo when MEGAN opens, a different one each time. Always one of the sharp ones, because the opening
+ *  shows it unblurred; the slideshow goes on through all of them after that. */
+export const OPENED = (() => {
+  const n = (Number(localStorage.getItem("megan.first-photo") ?? -1) + 1) % SHARP.length;
+  localStorage.setItem("megan.first-photo", String(n));
+  return SHARP[n];
 })();
 
 /** Which photo of Megan is behind the window right now, or null with the background turned off. A page's own photo wins. */
 export const useWallPhoto = () => {
-  const own = useStore((s) => s.wall), on = useStore((s) => s.prefs.wall);
-  return on ? own ?? OPENED : null;
+  const own = useStore((s) => s.wall), on = useStore((s) => s.prefs.wall), slide = useStore((s) => s.slide);
+  return on ? own ?? slide ?? OPENED : null;
 };
+
+/** Moves the background on to another photo every 10 to 15 seconds: never one of the last few, and only once the next
+ *  one is ready to draw, so it never pops in half-loaded. Rests while the window is hidden. */
+function useSlideshow(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const recent = [useStore.getState().slide ?? OPENED];
+    let t = 0, live = true;
+    const next = () => {
+      t = window.setTimeout(() => {
+        if (document.hidden) return next();
+        const choices = PHOTOS.map((_, i) => i).filter((i) => !recent.includes(i));
+        const n = choices[Math.floor(Math.random() * choices.length)];
+        const img = new Image();
+        img.src = PHOTOS[n].src;
+        void img.decode().catch(() => {}).then(() => {
+          if (!live) return;
+          setSlide(n);
+          recent.push(n);
+          if (recent.length > 8) recent.shift();
+          next();
+        });
+      }, 10_000 + Math.random() * 5_000);
+    };
+    next();
+    return () => { live = false; clearTimeout(t); };
+  }, [on]);
+}
 
 /** A photo of Megan, lightly blurred and glossy, behind the whole window. Fades in and from one photo to the next. */
 export function MeganWall() {
-  const at = useWallPhoto(), tint = useStore((s) => s.prefs.tint);
+  const at = useWallPhoto(), tint = useStore((s) => s.prefs.tint), slides = useStore((s) => s.prefs.slides && s.prefs.wall);
+  useSlideshow(slides);
+  // The photo before stays underneath while the next fades in over it, so they cross rather than dip to dark.
+  const [layers, setLayers] = useState<number[]>([]);
+  useEffect(() => {
+    if (at == null) { setLayers([]); return; }
+    setLayers((l) => (l[l.length - 1] === at ? l : [...l.slice(-1), at]));
+    const t = setTimeout(() => setLayers([at]), 1700);
+    return () => clearTimeout(t);
+  }, [at]);
   // The theme's colour follows the photo: pink for a pink one, blue for a blue one. Cherry without one.
   const src = at == null ? null : PHOTOS[at % PHOTOS.length].src;
   useEffect(() => {
@@ -54,10 +92,12 @@ export function MeganWall() {
     return () => { live = false; };
   }, [src, tint]);
   if (at == null) return null;
-  const p = PHOTOS[at % PHOTOS.length];
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 animate-[fade_0.8s_ease-out] overflow-hidden">
-      <img key={p.src} src={p.src} alt="" className="megan-wall absolute inset-0 size-full animate-[fade_0.8s_ease-out] object-cover" style={{ objectPosition: p.focus }} />
+      {layers.map((i, n) => {
+        const p = PHOTOS[i % PHOTOS.length];
+        return <img key={p.src} src={p.src} alt="" className={`megan-wall absolute inset-0 size-full object-cover ${n > 0 ? "animate-[fade_1.6s_ease-in-out]" : ""}`} style={{ objectPosition: p.focus }} />;
+      })}
       <div className="megan-tint absolute inset-0" />
       <div className="megan-gloss absolute inset-0" />
     </div>

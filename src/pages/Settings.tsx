@@ -33,7 +33,7 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
 }
 
 export function SettingsPage() {
-  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint);
+  const info = useStore((s) => s.info!), s = info.settings, wall = useStore((s) => s.prefs.wall), tint = useStore((s) => s.prefs.tint), intro = useStore((s) => s.prefs.intro), slides = useStore((s) => s.prefs.slides);
   const [removing, setRemoving] = useState<Folder | null>(null), [restoring, setRestoring] = useState<string | null>(null);
   const app = useName(), [picture, setPicture] = useState<string | null>(null), [photos, setPhotos] = useState(false);
   const db = [{ name: "Library backup", extensions: ["db"] }];
@@ -108,8 +108,10 @@ export function SettingsPage() {
         </Group>
 
         <Group title="Megan">
-          <Line label="Megan behind every page" hint="A different photo each time you open the app. Monthly Recap and Year in Review have their own."><Switch label="Megan behind every page" on={wall} onChange={(wall) => setPrefs({ wall })} /></Line>
+          <Line label="Megan behind every page" hint="Lightly blurred and glossy, starting on a different photo each time you open the app. Monthly Recap and Year in Review have their own."><Switch label="Megan behind every page" on={wall} onChange={(wall) => setPrefs({ wall })} /></Line>
+          <Line label="Slideshow" hint={wall ? "Her photo changes every 10 to 15 seconds, fading from one to the next. Off keeps one photo until you open the app again." : "Turn on Megan behind every page to use this."}><Switch label="Slideshow" on={wall && slides} disabled={!wall} onChange={(slides) => setPrefs({ slides })} /></Line>
           <Line label="Colours from her photo" hint={wall ? "Buttons, bars and highlights take their colour from the photo behind the app. Off keeps them cherry." : "Turn on Megan behind every page to use this."}><Switch label="Colours from her photo" on={wall && tint} disabled={!wall} onChange={(tint) => setPrefs({ tint })} /></Line>
+          <Line label="Opening" hint="Megan's eye opens onto her photo for a moment each time the window opens. Click or press any key to skip it."><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
           <Line label="Photos of Megan" hint="Go through the photos from the sign-in screen, as large as they'll go."><button className="btn" onClick={() => setPhotos(true)}><Images size={15} />View photos</button></Line>
         </Group>
         <p className="border-t border-line pt-6 text-faint">{app} {info.version}</p>
