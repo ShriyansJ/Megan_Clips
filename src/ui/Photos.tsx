@@ -1,26 +1,20 @@
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import p1 from "../assets/sign-in-1.jpg";
-import p2 from "../assets/sign-in-2.jpg";
-import p3 from "../assets/sign-in-3.jpg";
-import p4 from "../assets/sign-in-4.jpg";
-import p5 from "../assets/sign-in-5.jpg";
-import p6 from "../assets/sign-in-6.jpg";
-import p7 from "../assets/sign-in-7.jpg";
-import p8 from "../assets/sign-in-8.jpg";
-import p9 from "../assets/sign-in-9.jpg";
-import p10 from "../assets/sign-in-10.jpg";
-import p11 from "../assets/sign-in-11.jpg";
-import p12 from "../assets/sign-in-12.jpg";
+/** Every sign-in-N.jpg in assets, by N. */
+const FILES = Object.fromEntries(
+  Object.entries(import.meta.glob<string>("../assets/sign-in-*.jpg", { eager: true, import: "default" })).map(([path, src]) => [Number(/(\d+)\.jpg$/.exec(path)![1]), src]),
+);
 
 /** Photos of Megan, each with the point to keep in view when it's cropped to fit. */
-export const PHOTOS = [
-  { src: p1, focus: "46% 28%" }, { src: p2, focus: "50% 36%" }, { src: p3, focus: "44% 38%" },
-  { src: p4, focus: "52% 42%" }, { src: p5, focus: "45% 18%" }, { src: p6, focus: "58% 30%" },
-  { src: p7, focus: "33% 26%" }, { src: p8, focus: "50% 45%" }, { src: p9, focus: "53% 22%" },
-  { src: p10, focus: "52% 32%" }, { src: p11, focus: "54% 40%" }, { src: p12, focus: "49% 35%" },
-];
+export const PHOTOS = ([
+  "46% 28%", "50% 36%", "44% 38%", "52% 42%", "45% 18%", "58% 30%", "33% 26%", "50% 45%", "53% 22%", "52% 32%", "54% 40%", "49% 35%", "50% 22%",
+  "45% 35%", "48% 28%", "50% 12%", "50% 38%", "45% 25%", "45% 20%", "42% 22%", "55% 30%", "55% 25%", "45% 18%", "65% 25%", "40% 20%", "50% 15%", "45% 15%",
+  "22% 28%", "52% 30%", "50% 22%", "50% 30%", "48% 30%", "55% 25%", "45% 22%", "60% 25%", "45% 22%", "45% 35%", "50% 40%", "50% 15%", "55% 25%",
+]).map((focus, i) => ({ src: FILES[i + 1], focus }));
+
+/** Whether photo `i` is showing or next to the one that is: the only ones worth keeping in the page. */
+export const nearby = (i: number, at: number) => { const d = Math.abs(i - at); return d <= 1 || d === PHOTOS.length - 1; };
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -44,8 +38,10 @@ export const Arrow = ({ back, small, onClick, className = "" }: { back?: boolean
   </button>
 );
 
-/** One dot per photo. Click a dot to jump to it. */
-export const Dots = ({ at, onPick }: { at: number; onPick: (i: number) => void }) => (
+/** One dot per photo, or a count once there are too many. Click a dot to jump to it. */
+export const Dots = ({ at, onPick }: { at: number; onPick: (i: number) => void }) => PHOTOS.length > 14 ? (
+  <span className="num min-w-12 text-center text-[12.5px] text-white/80 [text-shadow:0_1px_3px_rgb(0_0_0/.6)]" aria-live="polite">{at + 1} / {PHOTOS.length}</span>
+) : (
   <div className="flex flex-wrap gap-1.5">
     {PHOTOS.map((p, i) => (
       <button key={p.src} type="button" aria-label={`Photo ${i + 1}`} aria-current={i === at} onClick={() => onPick(i)} className="grid h-3 place-items-center">
@@ -79,7 +75,7 @@ export function PhotosViewer({ onClose }: { onClose: () => void }) {
   }, [step]);
   return createPortal(
     <div ref={ref} tabIndex={-1} role="dialog" aria-modal aria-label="Photos of Megan" className="fixed inset-0 z-40 animate-fade bg-black/95 outline-none">
-      {PHOTOS.map((p, i) => (
+      {PHOTOS.map((p, i) => nearby(i, at) && (
         <img key={p.src} src={p.src} alt={`Megan, photo ${i + 1} of ${PHOTOS.length}`} aria-hidden={i !== at} draggable={false}
           className={`pointer-events-none absolute inset-x-20 inset-y-16 m-auto max-h-[calc(100%-8rem)] max-w-[calc(100%-10rem)] rounded-lg object-contain transition-opacity duration-700 select-none ${i === at ? "opacity-100" : "opacity-0"}`} />
       ))}

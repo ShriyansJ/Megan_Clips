@@ -2,7 +2,7 @@ import { Check, Copy, Eye as Shown, EyeOff, KeyRound, LogIn, UserPlus } from "lu
 import { useState, type FormEvent, type ReactNode } from "react";
 import { call, type AccountState } from "../lib/api";
 import { Name } from "../ui/Brand";
-import { Arrow, Dots, PHOTOS, useSlideshow } from "../ui/Photos";
+import { Arrow, Dots, nearby, PHOTOS, useSlideshow } from "../ui/Photos";
 import { WindowControls } from "../ui/Shell";
 
 const MIN_PASSWORD = 8;
@@ -44,7 +44,7 @@ function Portrait() {
   }, TURN_MS);
   return (
     <div data-tauri-drag-region className="relative hidden h-full w-[44%] max-w-[680px] shrink-0 overflow-hidden bg-black min-[900px]:block">
-      {PHOTOS.map((p, i) => (
+      {PHOTOS.map((p, i) => nearby(i, at) && (
         <img key={p.src} src={p.src} alt="" draggable={false} decoding="async" style={{ objectPosition: p.focus }}
           className={`pointer-events-none absolute inset-0 size-full object-cover transition-[opacity,scale] duration-[1400ms] ease-out select-none ${i === at ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"}`} />
       ))}
