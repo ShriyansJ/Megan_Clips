@@ -92,7 +92,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
         <div className="absolute inset-0"><Preview live={live} /></div>
       </div>
       <div className="min-w-0">
-        <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">{live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_rgb(214_31_76/.6)]" />}<span className="line-clamp-2 min-w-0">{title}</span></p>
+        <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">{live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_color-mix(in_srgb,var(--color-accent-2)_60%,transparent)]" />}<span className="line-clamp-2 min-w-0">{title}</span></p>
         <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{text}</p>
         {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in exclusive fullscreen, Windows can't see it: switch to borderless or windowed in its video settings.</p>}
         {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{t}.{t!.startsWith("Your chosen") ? "" : " Trying again."}</p>)}

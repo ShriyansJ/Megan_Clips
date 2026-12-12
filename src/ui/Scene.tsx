@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fileUrl, type Clip } from "../lib/api";
 import { setScene, useStore, type Scene } from "../lib/store";
 import { Preview, previewFrom, thumbUrl } from "./ClipCard";
+import { applyTint, photoHue, tintFor } from "../lib/tint";
 import { PHOTOS } from "./Photos";
 
 /** What a clip looks like behind a page. */
@@ -43,7 +44,15 @@ export const useWallPhoto = () => {
 
 /** A photo of Megan, lightly blurred and glossy, behind the whole window. Fades in and from one photo to the next. */
 export function MeganWall() {
-  const at = useWallPhoto();
+  const at = useWallPhoto(), tint = useStore((s) => s.prefs.tint);
+  // The theme's colour follows the photo: pink for a pink one, blue for a blue one. Cherry without one.
+  const src = at == null ? null : PHOTOS[at % PHOTOS.length].src;
+  useEffect(() => {
+    if (!src || !tint) { applyTint(null); return; }
+    let live = true;
+    void photoHue(src).then((h) => { if (live) applyTint(h == null ? null : tintFor(h)); });
+    return () => { live = false; };
+  }, [src, tint]);
   if (at == null) return null;
   const p = PHOTOS[at % PHOTOS.length];
   return (

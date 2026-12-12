@@ -23,7 +23,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 4. **Let the AI sort them (optional).** Open **AI Processing** and install the model, a one-time 610 MB download from
    Hugging Face. Clips are then sorted by game on your own PC. Check the ones marked for review.
 5. **Browse and organise.** Search, filter by game, heart your favourites and group clips into **Collections**. Click a
-   clip to play it. In Valorant clips, **Highlights** finds your kills and **H** jumps to the next one.
+   clip to play it. In Valorant clips, **Highlights** finds your kills: click a mark on the seek bar to watch one, **H** jumps to the next and **Shift+H** to the one before.
 6. **Record clips while you play.** Go to **Clipping → Recorder** and click **Turn on clipping**. Then press:
 
    | Key | Saves the last |
@@ -57,8 +57,13 @@ clip of the month, a calendar of the days you clipped, the games you played, the
 rounds. Once a month is over, Overview says its recap is ready. **Share** turns the month into a picture with Megan behind
 it, square for a post or tall for a story: save it, or copy it and paste it straight into Discord.
 
+**Year in Review.** Under **Discover → Year in Review**, the whole year at once: your clip of the year, your best month,
+every day you clipped, the games you played most and your best rounds, compared with the year before. Through December,
+Overview tells you it's there. It has a **Share** picture too.
+
 **Make it yours.** Settings → Appearance changes the app's name and picture. A photo of Megan sits behind every page, a
-different one each time MEGAN opens; Settings → Megan turns it off.
+different one each time MEGAN opens, and buttons and highlights take their colour from it: blue with a blue photo, pink
+with a pink one, cherry otherwise. Both can be turned off in Settings → Megan.
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
 fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and
@@ -131,4 +136,4 @@ again straight away without decoding the video a second time.
 kills) and groups them into rounds. The III, IV, V and VI badges show kills from before the recording started, so a clip
 of the last two kills of an ace still counts as an ace. Past six the badges aren't told apart, so those show as 7K+. Kills
 by teammates you're spectating are left out. A clip recorded without the yellow outline has nothing to go on and shows no
-kills. Press **H** in the player to jump to the next kill.
+kills. Press **H** in the player to jump to the next kill, or **Shift+H** for the one before.

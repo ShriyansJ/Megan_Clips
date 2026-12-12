@@ -22,6 +22,8 @@
   --color-accent: #ff7a8c;
   --color-accent-2: #d61f4c;
   --color-accent-soft: rgb(255 122 140 / 0.14);
+  --color-accent-ink: #ffbfc6; /* accent text on an accent-soft background */
+  --color-accent-press: #bd1840;
   --color-gold: #f2b566; 
   --color-good: #74cf9c;
   --color-warn: #ecd25c;
@@ -35,7 +37,15 @@
   @keyframes pop { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
 }
 
+/* The accent follows the photo of Megan behind the window. Registered as colours so one fades into the next. */
+@property --color-accent { syntax: "<color>"; inherits: true; initial-value: #ff7a8c; }
+@property --color-accent-2 { syntax: "<color>"; inherits: true; initial-value: #d61f4c; }
+@property --color-accent-soft { syntax: "<color>"; inherits: true; initial-value: rgb(255 122 140 / 0.14); }
+@property --color-accent-ink { syntax: "<color>"; inherits: true; initial-value: #ffbfc6; }
+@property --color-accent-press { syntax: "<color>"; inherits: true; initial-value: #bd1840; }
+
 @layer base {
+  :root { transition: --color-accent 0.9s ease, --color-accent-2 0.9s ease, --color-accent-soft 0.9s ease, --color-accent-ink 0.9s ease, --color-accent-press 0.9s ease; }
   html, body, #root { height: 100%; }
   body {
     background: var(--color-bg); color: var(--color-text); font-size: 13.5px; line-height: 1.45;
@@ -47,7 +57,7 @@
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   input:focus-visible { outline: none; }
   img, video { -webkit-user-drag: none; }
-  ::selection { background: rgb(255 122 140 / 0.35); }
+  ::selection { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }
   ::-webkit-scrollbar { width: 11px; height: 11px; }
   ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.11); border: 3px solid transparent; background-clip: content-box; border-radius: 9px; }
   ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.22); }
@@ -62,12 +72,12 @@
   }
   .btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); border-color: var(--color-line-2); }
   .btn-primary { background: var(--color-accent-2); border-color: transparent; color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: #bd1840; border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-accent-press); border-color: transparent; }
   .btn-ghost { background: transparent; border-color: transparent; color: var(--color-muted); }
   .btn-ghost:hover:not(:disabled) { color: var(--color-text); }
   .btn-danger { color: var(--color-bad); }
   .btn-icon { width: 32px; padding: 0; flex: none; }
-  .btn[aria-pressed="true"] { background: var(--color-accent-soft); border-color: rgb(255 122 140 / 0.3); color: #ffbfc6; }
+  .btn[aria-pressed="true"] { background: var(--color-accent-soft); border-color: color-mix(in srgb, var(--color-accent) 30%, transparent); color: var(--color-accent-ink); }
   .field {
     height: 34px; padding: 0 11px; border-radius: 8px; background: var(--color-bg); border: 1px solid var(--color-line-2);
     color: var(--color-text); transition: border-color 0.14s, box-shadow 0.14s;
@@ -101,7 +111,7 @@
     linear-gradient(118deg, transparent 52%, rgb(255 255 255 / 0.11) 56%, transparent 62%),
     radial-gradient(70% 55% at 88% 0%, rgb(255 196 210 / 0.16), transparent 70%);
 }
-.cherry-light { background: radial-gradient(58% 62% at 0% 0%, rgb(214 31 76 / 0.3), transparent), radial-gradient(45% 50% at 100% 100%, rgb(196 118 52 / 0.14), transparent); }
+.cherry-light { background: radial-gradient(58% 62% at 0% 0%, color-mix(in srgb, var(--color-accent-2) 30%, transparent), transparent), radial-gradient(45% 50% at 100% 100%, rgb(196 118 52 / 0.14), transparent); }
 
 /* Light from the picture behind a page, and the picture itself. */
 .glow { filter: blur(36px) saturate(1.5); transform: scale(1.15); -webkit-mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35) 75%); }

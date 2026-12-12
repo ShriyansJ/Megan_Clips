@@ -5,7 +5,7 @@ import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, ty
 import { bestLabel, bytes, clipLength } from "./format";
 
 export type Page =
-  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "search" | "similar"
+  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
 export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";
@@ -14,11 +14,11 @@ export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", fa
 export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
-type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean };
+type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: number; muted: boolean; /** Megan behind every page. */ wall: boolean; /** The theme takes its colour from her photo. */ tint: boolean };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 

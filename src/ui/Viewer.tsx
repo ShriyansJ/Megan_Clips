@@ -16,6 +16,14 @@ import { revealCopy, useCopyOf } from "./Copies";
 
 /** Start a little before the kill, so you see it happen. */
 const LEAD = 1.5;
+/** A kill this long after the one before is in a new round, as the kill-feed reader counts them. */
+const NEW_ROUND = 35;
+/** Kills split into rounds, each kill keeping its place in the clip. */
+export const roundsOf = (kills: number[]) => kills.reduce<{ at: number; n: number }[][]>((out, at, n) => {
+  const last = out[out.length - 1];
+  if (last && at - last[last.length - 1].at < NEW_ROUND) last.push({ at, n }); else out.push([{ at, n }]);
+  return out;
+}, []);
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: `${v}×` }));
 /** The part of a clip to keep, in seconds. */
 type Range = { start: number; end: number };
@@ -131,6 +139,12 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     const starts = clip.moments.map((m) => Math.max(0, m - LEAD)), now = video.current?.currentTime ?? 0;
     if (starts.length) seek(starts.find((m) => m > now + 0.25) ?? starts[0]);
   }, [clip.moments, seek]);
+  /** The kill before the one playing, going round to the last from the first. A second's grace, so it doesn't keep landing on the same one. */
+  const lastMoment = useCallback(() => {
+    const starts = clip.moments.map((m) => Math.max(0, m - LEAD)), now = video.current?.currentTime ?? 0;
+    if (starts.length) seek([...starts].reverse().find((m) => m < now - 1) ?? starts[starts.length - 1]);
+  }, [clip.moments, seek]);
+  const rounds = roundsOf(clip.moments), biggest = Math.max(0, ...rounds.map((r) => r.length));
   const toggle = useCallback(() => {
     const v = video.current!, r = trimRef.current;
     if (!v.paused) return v.pause();
@@ -167,7 +181,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
       const v = video.current!, p = useStore.getState().prefs;
       const actions: Record<string, () => void> = {
         " ": toggle, k: toggle, ArrowLeft: () => seek(v.currentTime - 5), ArrowRight: () => seek(v.currentTime + 5), j: () => seek(v.currentTime - 10), l: () => seek(v.currentTime + 10),
-        ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: nextMoment,
+        ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: () => (e.shiftKey ? lastMoment() : nextMoment()),
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
         Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
         t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord,
@@ -177,7 +191,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, toggleTrim, mark, discord]);
+  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, lastMoment, toggleTrim, mark, discord]);
 
   const wake = () => { setQuiet(false); clearTimeout(idle.current); idle.current = window.setTimeout(() => setQuiet(true), 2200); };
   useEffect(() => () => clearTimeout(idle.current), []);
@@ -205,13 +219,14 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           <button className={button} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)" onClick={toggle}>{playing ? <Pause size={19} fill="currentColor" strokeWidth={0} /> : <Play size={19} fill="currentColor" strokeWidth={0} />}</button>
           <button className={button} aria-label="Previous frame" title="Back one frame ( , )" onClick={() => nudge(-1)}><StepBack size={16} /></button>
           <button className={button} aria-label="Next frame" title="Forward one frame ( . )" onClick={() => nudge(1)}><StepForward size={16} /></button>
-          {clip.moments.length > 0 && <button className={button} aria-label="Next kill" title="Next kill (H)" onClick={nextMoment}><SkipForward size={16} /></button>}
+          {clip.moments.length > 0 && <button className={button} aria-label="Next kill" title="Next kill (H), previous kill (Shift+H)" onClick={nextMoment}><SkipForward size={16} /></button>}
           <button className={`${button} ${trim ? "!bg-accent-soft !text-accent" : ""}`} aria-label="Trim" aria-pressed={!!trim} title="Trim (T)" onClick={toggleTrim}><Scissors size={16} /></button>
           <button className={button} aria-label="Post on Discord" title={trim ? "Post the trimmed part on Discord (D)" : "Post on Discord (D)"} onClick={discord}><Send size={16} /></button>
           <span className="num mx-2 shrink-0 text-[13px] text-muted"><span className="text-text">{clock(time, true)}</span><span className="hidden @md:inline"> / {clock(length, true)}</span></span>
-          <div className="relative mx-1 flex min-w-16 flex-1 items-center">{clip.moments.map((m, i) => <Tick key={i} at={m / (length || 1)} />)}
+          <div className="relative mx-1 flex min-w-16 flex-1 items-center">
           <input type="range" aria-label="Seek" className="range relative" min={0} max={length || 1} step={0.01} value={Math.min(time, length || 1)} tabIndex={-1}
-            style={{ "--v": `${(time / (length || 1)) * 100}%` } as CSSProperties} onChange={(e) => seek(Number(e.target.value))} /></div>
+            style={{ "--v": `${(time / (length || 1)) * 100}%` } as CSSProperties} onChange={(e) => seek(Number(e.target.value))} />
+          {length > 0 && rounds.map((r) => r.map((k) => <Tick key={k.n} at={k.at / length} label={`Kill ${k.n + 1}`} time={k.at} big={r.length === biggest && biggest >= 3} onClick={() => seek(Math.max(0, k.at - LEAD))} />))}</div>
           <button className={button} aria-label={muted ? "Unmute" : "Mute"} title="Mute (M)" onClick={() => setPrefs({ muted: !muted })}>{muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>
           <input type="range" aria-label="Volume" className="range hidden !w-20 shrink-0 @lg:block" min={0} max={1} step={0.01} value={muted ? 0 : volume} tabIndex={-1}
             style={{ "--v": `${(muted ? 0 : volume) * 100}%` } as CSSProperties} onChange={(e) => setPrefs({ volume: Number(e.target.value), muted: false })} />
@@ -248,8 +263,15 @@ function LiveGlow({ video, playing }: { video: RefObject<HTMLVideoElement | null
   return <canvas ref={ref} width={32} height={18} aria-hidden className="live-glow pointer-events-none absolute -top-[10%] -left-[6%] h-[120%] w-[112%]" />;
 }
 
-/** Marks a kill above the seek bar. The bar's thumb is 13px wide, so its travel is inset by half of that. */
-const Tick = ({ at }: { at: number }) => <span aria-hidden className="pointer-events-none absolute -top-[3px] h-[5px] w-[3px] -translate-x-1/2 rounded-full bg-gold" style={{ left: `calc(6.5px + (100% - 13px) * ${at})` }} />;
+/** A kill on the seek bar: click it to watch from just before. Kills in your best round stand taller. The bar's thumb
+ *  is 13px wide, so its travel is inset by half of that. */
+const Tick = ({ at, label, time, big, onClick }: { at: number; label: string; time: number; big: boolean; onClick: () => void }) => (
+  <button tabIndex={-1} aria-label={`${label} at ${clock(time)}`} onClick={onClick} className="group absolute -top-[9px] z-10 grid h-[12px] w-[13px] -translate-x-1/2 place-items-end justify-center"
+    style={{ left: `calc(6.5px + (100% - 13px) * ${at})` }}>
+    <span className={`w-[4px] rounded-full bg-gold shadow-[0_0_0_1px_rgb(0_0_0/.45)] transition-[height,width] group-hover:w-[6px] ${big ? "h-[10px] group-hover:h-[12px]" : "h-[7px] group-hover:h-[10px]"}`} />
+    <span className="num pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 hidden -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 text-[11.5px] whitespace-nowrap text-text shadow-lg group-hover:block">{label}<span className="text-muted"> · {clock(time)}</span></span>
+  </button>
+);
 
 function Filmstrip({ detail, moments, time, length, seek, range, onRange }: {
   detail: ClipDetail | null; moments: number[]; time: number; length: number; seek: (t: number) => void; range?: Range | null; onRange?: (r: Range) => void;
@@ -284,7 +306,7 @@ function Filmstrip({ detail, moments, time, length, seek, range, onRange }: {
         <div key={i} title={clock(t)} className="h-full flex-1 border-r border-black/60 bg-center opacity-85 transition-opacity last:border-0 hover:opacity-100"
           style={{ backgroundImage: `url("${fileUrl(detail!.strip!)}")`, backgroundSize: `${times.length * 100}% 100%`, backgroundPosition: `${(i / (times.length - 1)) * 100}% 50%` }} />
       ))}
-      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute top-0 h-2 w-[3px] -translate-x-1/2 rounded-b-full bg-gold" style={{ left: pct(m) }} />)}
+      {moments.map((m, i) => <span key={i} aria-hidden className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-gold/55" style={{ left: pct(m) }}><span className="absolute -left-[2px] top-0 h-2.5 w-[6px] rounded-b-full bg-gold" /></span>)}
       {range && <>
         <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-black/70" style={{ width: pct(range.start) }} />
         <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-black/70" style={{ left: pct(range.end) }} />
@@ -324,6 +346,28 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 const CODECS: Record<string, string> = { hevc: "H.265", h264: "H.264", av1: "AV1", vp9: "VP9", aac: "AAC", opus: "Opus", mp3: "MP3" };
 const codec = (c: string | null) => (c ? CODECS[c] ?? c.toUpperCase() : "None");
 
+/** Your kills, by round when there's more than one, with the biggest round in honey. */
+function KillList({ kills, seek }: { kills: number[]; seek: (t: number) => void }) {
+  const rounds = roundsOf(kills), biggest = Math.max(...rounds.map((r) => r.length));
+  const chip = (k: { at: number; n: number }, gold: boolean) => (
+    <button key={k.n} className={`btn num !h-7 !px-2.5 text-xs ${gold ? "!border-gold/35 !text-gold" : ""}`} aria-label={`Go to kill ${k.n + 1} at ${clock(k.at)}`} onClick={() => seek(Math.max(0, k.at - LEAD))}>{clock(k.at)}</button>
+  );
+  if (rounds.length === 1) return <div className="flex flex-wrap gap-1.5">{rounds[0].map((k) => chip(k, false))}</div>;
+  return (
+    <ol className="space-y-2">
+      {rounds.map((r, i) => {
+        const gold = r.length === biggest && biggest >= 3;
+        return (
+          <li key={i}>
+            <p className={`mb-1 text-[12.5px] ${gold ? "text-gold" : "text-faint"}`}>Round {i + 1} · {r.length === 1 ? "1 kill" : `${r.length} kills`}</p>
+            <div className="flex flex-wrap gap-1.5">{r.map((k) => chip(k, gold))}</div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; seek: (t: number) => void }) {
   const games = useGameMap(), collections = useStore((s) => s.collections);
   const [pop, setPop] = useState<{ kind: "game" | "collection"; x: number; y: number } | null>(null), [ask, setAsk] = useState<Ask>(null);
@@ -344,9 +388,7 @@ function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; s
       {clip.moments.length > 0 && (
         <div>
           <h2 className="mb-2 flex items-baseline justify-between font-medium text-muted">Your kills{bestLabel(clip.best) && <span className="font-semibold text-gold">{bestLabel(clip.best)}</span>}</h2>
-          <div className="flex flex-wrap gap-1.5">
-            {clip.moments.map((m, i) => <button key={i} className="btn num !h-7 !px-2.5 text-xs" aria-label={`Go to kill at ${clock(m)}`} onClick={() => seek(Math.max(0, m - LEAD))}>{clock(m)}</button>)}
-          </div>
+          <KillList kills={clip.moments} seek={seek} />
           {clip.best! > clip.moments.length && clip.best! <= 6 && <p className="mt-2 text-[12.5px] text-faint">{clip.best! - clip.moments.length} more before this recording starts.</p>}
         </div>
       )}
@@ -355,7 +397,7 @@ function Info({ clip, detail, seek }: { clip: Clip; detail: ClipDetail | null; s
         <h2 className="mb-2 font-medium text-muted">Tags</h2>
         <div className="flex flex-wrap gap-1.5">
           {clip.tags.map((t) => (
-            <span key={t} className="flex h-7 max-w-full items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-[#ffbfc6]"><span className="truncate">{t}</span>
+            <span key={t} className="flex h-7 max-w-full items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-accent-ink"><span className="truncate">{t}</span>
               <button aria-label={`Remove tag ${t}`} className="grid size-5 shrink-0 place-items-center rounded hover:bg-white/10" onClick={() => void act("remove_tag", { ids: [clip.id], name: t })}><X size={12} /></button></span>
           ))}
           <button className="btn !h-7 !px-2 text-xs" onClick={() => setAsk({ kind: "tag", ids: [clip.id] })}><Plus size={13} />Add tag</button>

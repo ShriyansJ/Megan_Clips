@@ -9,6 +9,7 @@ import { ClipCard, Fav, GameLabel, thumbUrl, useTitle } from "../ui/ClipCard";
 import { useClipScene } from "../ui/Scene";
 import { GameTile, isDesktop } from "./Games";
 import { RecapReady } from "./Recap";
+import { YearReady } from "./Year";
 
 const Head = ({ title, to }: { title: string; to?: () => void }) => (
   <div className="mb-3 flex items-center justify-between">
@@ -88,6 +89,7 @@ export function Overview() {
         <p className="num flex flex-wrap gap-x-7 gap-y-1 text-[14.5px] text-muted">{figures.map(([n, what]) => <span key={what}><span className="font-semibold text-text">{n}</span> {what}</span>)}</p>
 
         <Progress />
+        <YearReady />
         <RecapReady />
         {best.length > 0 && <section className="mt-8"><Head title="Your best rounds" to={() => go({ page: "highlights" })} /><Row clips={best.slice(0, 4)} /></section>}
         <section className="mt-9"><Head title="Recent clips" to={() => go({ page: "clips" })} /><Row clips={recent} /></section>

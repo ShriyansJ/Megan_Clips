@@ -89,7 +89,7 @@ export function Timeline() {
           <button key={m.key} title={`${m.key}: ${plural(m.clips.length, "clip")}`} aria-label={`Jump to ${m.key}, ${plural(m.clips.length, "clip")}`} onClick={() => { setJump(null); requestAnimationFrame(() => setJump(m.key)); }}
             className="group flex min-w-9 flex-1 flex-col justify-end gap-1.5 text-center text-[11.5px] text-faint focus-visible:outline-offset-[-2px]">
             <span className="num opacity-0 group-hover:opacity-100">{m.clips.length}</span>
-            <span className="mx-auto w-full max-w-14 rounded-t-[5px] rounded-b-[2px] bg-[linear-gradient(to_top,rgb(214_31_76/.35),var(--color-accent))] opacity-80 transition-opacity group-hover:opacity-100" style={{ height: `${Math.max(3, (m.clips.length / most) * 52)}px` }} />
+            <span className="mx-auto w-full max-w-14 rounded-t-[5px] rounded-b-[2px] bg-[linear-gradient(to_top,color-mix(in_srgb,var(--color-accent-2)_35%,transparent),var(--color-accent))] opacity-80 transition-opacity group-hover:opacity-100" style={{ height: `${Math.max(3, (m.clips.length / most) * 52)}px` }} />
             <span className="truncate group-hover:text-text">{d.toLocaleDateString(undefined, { month: "short" })}{d.getMonth() === 0 || m === months[0] ? ` ${String(d.getFullYear()).slice(2)}` : ""}</span>
           </button>
         );

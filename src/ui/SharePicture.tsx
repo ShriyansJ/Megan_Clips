@@ -5,20 +5,24 @@ import { invoke } from "@tauri-apps/api/core";
 import { toast } from "../lib/store";
 import { Dialog } from "./bits";
 
-/** What goes on a recap picture. Every number comes from the recap itself. */
+/** What goes on a recap picture, for a month or a whole year. Every number comes from the recap itself. */
 export type ShareData = {
-  month: string; year: number; appName: string; /** Under the title: the month, and whether it's still going. */ subtitle: string; photo: { src: string; focus: string };
+  /** "November 2026" or "2026": names the window and the file. */ label: string;
+  /** Small capitals above the title. */ eyebrow: string; /** "My November". */ title: string;
+  /** Under the title: the dates, and whether they're still going. */ subtitle: string;
+  appName: string; photo: { src: string; focus: string };
   figures: { value: string; label: string }[];
-  pick: { thumb: string | null; title: string; why: string; game: string; colour: string } | null;
+  pick: { heading: string; thumb: string | null; title: string; why: string; game: string; colour: string } | null;
   games: { name: string; colour: string; clips: number }[];
-  /** Clips on each day of the month. */
-  days: number[]; firstWeekday: number; busiest: string | null; streak: number;
+  /** A month shows a calendar of its days; a year, a bar for each month. Stories only. */
+  chart: { title: string } & ({ kind: "days"; days: number[]; firstWeekday: number } | { kind: "months"; counts: number[]; labels: string[] });
+  /** A line under the chart. */ facts: string[];
 };
 
 type Format = "square" | "story";
 const SIZE: Record<Format, [number, number]> = { square: [1080, 1080], story: [1080, 1920] };
 const DISPLAY = '"Unbounded Variable", "Geist Variable", sans-serif', SANS = '"Geist Variable", "Segoe UI", sans-serif';
-const TEXT = "#f9f0ee", MUTED = "#d9c8c5", FAINT = "#b9a4a1", ACCENT = "#ff7a8c", PANEL = "#1c1414";
+const TEXT = "#f9f0ee", MUTED = "#d9c8c5", FAINT = "#b9a4a1", PANEL = "#1c1414";
 
 const load = (src: string) => new Promise<HTMLImageElement | null>((done) => {
   const img = new Image();
@@ -56,6 +60,8 @@ async function draw(data: ShareData, format: Format) {
   const canvas = document.createElement("canvas");
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext("2d")!;
+  // The app's accent right now, which follows the same photo of Megan, so the picture matches what you see.
+  const ACCENT = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#ff7a8c";
   g.fillStyle = "#100b0b"; g.fillRect(0, 0, W, H);
 
   if (photo) {
@@ -87,16 +93,17 @@ async function draw(data: ShareData, format: Format) {
 
   // Heading. A story leaves the top for her, as much of it as the rest of the picture allows.
   const n = data.figures.length, th = story ? 160 : 150, pickH = data.pick ? Math.round(((story ? 470 : 420) * 9) / 16) : 0;
-  const rows = Math.ceil((data.firstWeekday + data.days.length) / 7), CELL = 50, CG = 8;
-  const tall = 116 + 54 + 40 + th + 56 + (data.pick ? pickH + 76 : 0) + 30 + rows * (CELL + CG) + 46;
+  const c = data.chart, CELL = 50, CG = 8, COLUMN = 7 * (CELL + CG) - CG;
+  const rows = c.kind === "days" ? Math.ceil((c.firstWeekday + c.days.length) / 7) : 0, chartH = c.kind === "days" ? rows * (CELL + CG) : 250;
+  const tall = 116 + 54 + 40 + th + 56 + (data.pick ? pickH + 76 : 0) + 30 + chartH + 46;
   let y = story ? Math.min(760, H - 96 - tall) : 128;
-  g.letterSpacing = "5px"; text("MONTHLY RECAP", P, y, `600 28px ${SANS}`, ACCENT); g.letterSpacing = "0px";
+  g.letterSpacing = "5px"; text(data.eyebrow.toUpperCase(), P, y, `600 28px ${SANS}`, ACCENT); g.letterSpacing = "0px";
   y += story ? 116 : 112;
   g.letterSpacing = "-3px";
   let big = story ? 118 : 104;
   g.font = `500 ${big}px ${DISPLAY}`;
-  while (g.measureText(`My ${data.month}`).width > W - 2 * P && big > 60) g.font = `500 ${(big -= 2)}px ${DISPLAY}`;
-  text(`My ${data.month}`, P, y, g.font, TEXT); g.letterSpacing = "0px";
+  while (g.measureText(data.title).width > W - 2 * P && big > 60) g.font = `500 ${(big -= 2)}px ${DISPLAY}`;
+  text(data.title, P, y, g.font, TEXT); g.letterSpacing = "0px";
   y += 54; text(data.subtitle, P, y, `400 32px ${SANS}`, MUTED);
 
   // The headline numbers.
@@ -113,7 +120,7 @@ async function draw(data: ShareData, format: Format) {
   });
   y += th + (story ? 56 : 48);
 
-  // Clip of the month.
+  // Clip of the month, or of the year.
   if (data.pick) {
     const p = data.pick, tw2 = story ? 470 : 420, th2 = pickH;
     g.save(); g.beginPath(); g.roundRect(P, y, tw2, th2, 20); g.clip();
@@ -125,7 +132,7 @@ async function draw(data: ShareData, format: Format) {
     g.beginPath(); g.roundRect(P, y, tw2, th2, 20); g.strokeStyle = "rgb(255 255 255 / .16)"; g.lineWidth = 2; g.stroke();
     const tx = P + tw2 + 36, room = W - P - tx;
     let ty = y + 40;
-    text("Clip of the month", tx, ty, `600 26px ${SANS}`, ACCENT);
+    text(p.heading, tx, ty, `600 26px ${SANS}`, ACCENT);
     g.font = `500 34px ${DISPLAY}`;
     for (const line of wrap(g, p.title, room, 3)) { ty += 50; text(line, tx, ty, `500 34px ${DISPLAY}`, TEXT); }
     ty += 46; text(p.why, tx, ty, `400 26px ${SANS}`, MUTED);
@@ -136,19 +143,29 @@ async function draw(data: ShareData, format: Format) {
   }
 
   if (story) {
-    // Day by day on the left, what you played on the right, and a line about the days underneath.
-    const side = P + 7 * (CELL + CG) - CG + 56, room = W - P - side;
-    text("Day by day", P, y, `500 34px ${DISPLAY}`, TEXT);
+    // The chart on the left, what you played on the right, and a line about it underneath.
+    const side = P + COLUMN + 56, room = W - P - side;
+    text(c.title, P, y, `500 34px ${DISPLAY}`, TEXT);
     text("What I played", side, y, `500 34px ${DISPLAY}`, TEXT);
     y += 30;
-    const most = Math.max(1, ...data.days);
-    data.days.forEach((count, i) => {
-      const slot = data.firstWeekday + i, cx = P + (slot % 7) * (CELL + CG), cy = y + Math.floor(slot / 7) * (CELL + CG);
-      g.beginPath(); g.roundRect(cx, cy, CELL, CELL, 9);
-      g.fillStyle = count ? `color-mix(in oklab, ${ACCENT} ${Math.round(28 + 72 * (count / most))}%, ${PANEL})` : "rgb(255 255 255 / .08)";
-      g.fill();
-    });
-    const games = data.games.slice(0, 5), top = Math.max(1, ...games.map((x) => x.clips)), label = 170, count = 110, bar = room - label - count;
+    const heat = (n: number, most: number) => (n ? `color-mix(in oklab, ${ACCENT} ${Math.round(28 + 72 * (n / most))}%, ${PANEL})` : "rgb(255 255 255 / .08)");
+    if (c.kind === "days") {
+      const most = Math.max(1, ...c.days);
+      c.days.forEach((count, i) => {
+        const slot = c.firstWeekday + i, cx = P + (slot % 7) * (CELL + CG), cy = y + Math.floor(slot / 7) * (CELL + CG);
+        g.beginPath(); g.roundRect(cx, cy, CELL, CELL, 9); g.fillStyle = heat(count, most); g.fill();
+      });
+    } else {
+      // A bar for each month, the busiest in full colour, with its initial underneath.
+      const most = Math.max(1, ...c.counts), pitch = (COLUMN + 8) / 12, bw = pitch - 8, area = chartH - 46;
+      c.counts.forEach((count, i) => {
+        const bh = count ? Math.max(10, (count / most) * area) : 4, bx = P + i * pitch;
+        g.beginPath(); g.roundRect(bx, y + 10 + area - bh, bw, bh, [8, 8, 3, 3]); g.fillStyle = heat(count, most); g.fill();
+        text(c.labels[i], bx + bw / 2, y + chartH - 2, `500 22px ${SANS}`, count === most ? TEXT : FAINT, "center");
+      });
+    }
+    // As many games as fit beside the chart, and room for "363 clips" after the longest bar.
+    const games = data.games.slice(0, Math.max(1, Math.min(5, Math.floor((chartH - 6) / 56)))), top = Math.max(1, ...games.map((x) => x.clips)), label = 170, count = 136, bar = room - label - count;
     games.forEach((x, i) => {
       const gy = y + 34 + i * 56;
       g.font = `500 27px ${SANS}`;
@@ -156,10 +173,8 @@ async function draw(data: ShareData, format: Format) {
       g.beginPath(); g.roundRect(side + label, gy - 19, Math.max(8, (x.clips / top) * bar), 18, [3, 9, 9, 3]); g.fillStyle = x.colour; g.fill();
       text(`${x.clips} ${x.clips === 1 ? "clip" : "clips"}`, W - P, gy, `400 25px ${SANS}`, MUTED, "right");
     });
-    y += rows * (CELL + CG) + 38;
-    const active = data.days.filter(Boolean).length;
-    const facts = [`${active} ${active === 1 ? "day" : "days"} with clips`, data.busiest && `busiest ${data.busiest}`, data.streak > 1 && `${data.streak} days in a row`].filter(Boolean).join("   ·   ");
-    text(facts, P, y, `400 26px ${SANS}`, MUTED);
+    y += chartH + 38;
+    text(data.facts.join("   ·   "), P, y, `400 26px ${SANS}`, MUTED);
   } else if (data.games.length) {
     // What you played.
     const games = data.games.slice(0, 3);
@@ -187,7 +202,7 @@ export function ShareDialog({ data, onClose }: { data: ShareData; onClose: () =>
     void draw(data, format).then((b) => { if (!live) return; blob.current = b; made = URL.createObjectURL(b); setUrl(made); }, (e) => toast(String(e), "bad"));
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
   }, [data, format]);
-  const name = `${data.appName} ${data.month} ${data.year}`;
+  const name = `${data.appName} ${data.label}`;
   const deliver = async (dest: string | null) => {
     if (!blob.current) return;
     setBusy(true);
@@ -207,14 +222,14 @@ export function ShareDialog({ data, onClose }: { data: ShareData; onClose: () =>
     if (dest) await deliver(dest);
   };
   return (
-    <Dialog title={`Share ${data.month}`} onClose={onClose} width={720}
+    <Dialog title={`Share ${data.label}`} onClose={onClose} width={720}
       footer={<>
         <button className="btn" disabled={!url || busy} onClick={() => void saveAs()}><Download size={15} />Save picture…</button>
         <button className="btn btn-primary" disabled={!url || busy} onClick={() => void deliver(null)}><Copy size={15} />Copy for Discord</button>
       </>}>
       <div className="flex items-start gap-5">
         <div className="flex h-[min(56vh,460px)] min-w-0 flex-1 items-center justify-center rounded-xl bg-black/40 p-3">
-          {url ? <img src={url} alt={`Your ${data.month} recap as a picture`} className="max-h-[calc(min(56vh,460px)-24px)] max-w-full rounded-lg shadow-[0_10px_40px_rgb(0_0_0/.5)]" /> : <p className="text-muted">Making the picture…</p>}
+          {url ? <img src={url} alt={`Your ${data.label} recap as a picture`} className="max-h-[calc(min(56vh,460px)-24px)] max-w-full rounded-lg shadow-[0_10px_40px_rgb(0_0_0/.5)]" /> : <p className="text-muted">Making the picture…</p>}
         </div>
         <div className="w-40 shrink-0">
           <p className="mb-2 text-muted">Shape</p>

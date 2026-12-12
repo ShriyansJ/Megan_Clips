@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarHeart, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ArrowLeft, CalendarHeart, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
   ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -23,7 +23,7 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
     { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
   ] },
   { title: "Discover", items: [
-    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
+    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "year", label: "Year in Review", icon: PartyPopper }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
   ] },
   { title: "System", items: [
     { page: "import", label: "Import Queue", icon: FolderInput }, { page: "ai", label: "AI Processing", icon: WandSparkles },
@@ -59,7 +59,7 @@ function Sidebar() {
             {collapsed ? <div className="mx-2 mb-2 border-t border-line" /> : <p className="mb-1 px-2.5 text-[12px] text-faint">{g.title}</p>}
             {g.items.map(({ page: p, label, icon: Icon }) => (
               <button key={p} title={collapsed ? label : undefined} aria-label={label} aria-current={current === p ? "page" : undefined} onClick={() => go({ page: p })}
-                className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-[linear-gradient(90deg,rgb(255_122_140/.2),rgb(255_122_140/.03))] text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
+                className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-accent)_20%,transparent),color-mix(in_srgb,var(--color-accent)_3%,transparent))] text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
                 {current === p && <Slit height={24} className="absolute top-[5px] -left-[2px] text-accent" />}
                 <Icon size={17} strokeWidth={1.8} className={current === p ? "text-accent" : ""} />
                 {!collapsed && <span className="flex-1 truncate text-left font-medium">{label}</span>}
@@ -111,7 +111,7 @@ function ClippingNow({ collapsed }: { collapsed: boolean }) {
   const text = live ? `Clipping ${clippedName(status)}` : bad ? "Clipping has a problem" : status.name ? `Waiting for ${status.name}` : "Waiting for a game";
   return (
     <button onClick={() => go({ page: "clipping" })} title={text} aria-label={text} className={`mx-2.5 mt-1 mb-2.5 flex items-center gap-2.5 rounded-lg border border-line bg-white/[0.03] text-left hover:bg-white/[0.07] ${collapsed ? "h-9 justify-center" : "px-3 py-2"}`}>
-      <span className={`size-2 shrink-0 rounded-full ${bad ? "bg-warn" : live ? "animate-pulse bg-accent-2 shadow-[0_0_10px_2px_rgb(214_31_76/.55)]" : "bg-faint"}`} />
+      <span className={`size-2 shrink-0 rounded-full ${bad ? "bg-warn" : live ? "animate-pulse bg-accent-2 shadow-[0_0_10px_2px_color-mix(in_srgb,var(--color-accent-2)_55%,transparent)]" : "bg-faint"}`} />
       {!collapsed && <span className="min-w-0"><span className="block truncate font-medium">{text}</span>{live && !bad && <span className="block truncate text-xs text-faint">Press a hotkey to save a clip</span>}</span>}
     </button>
   );
