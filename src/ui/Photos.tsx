@@ -55,9 +55,9 @@ export const Dots = ({ at, onPick }: { at: number; onPick: (i: number) => void }
 );
 
 /** Every photo of Megan, whole and large, one at a time. Arrows or the arrow keys go through them; it also plays as a slideshow. */
-export function PhotosViewer({ onClose }: { onClose: () => void }) {
-  const [playing, setPlaying] = useState(true);
-  const { at, step, show } = useSlideshow(0, 5000, playing);
+export function PhotosViewer({ onClose, start = 0, autoplay = true }: { onClose: () => void; /** Opens on this photo. */ start?: number; autoplay?: boolean }) {
+  const [playing, setPlaying] = useState(autoplay);
+  const { at, step, show } = useSlideshow(start, 5000, playing);
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;

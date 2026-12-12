@@ -11,7 +11,7 @@ original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`,
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.1_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.2_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -65,7 +65,8 @@ Overview tells you it's there. It has a **Share** picture too.
 a sharp photo of Megan, which then softens into the background behind every page. From there the photo changes every
 10 to 15 seconds, and buttons and highlights take their colour from it: blue with a blue photo, pink with a pink one,
 cherry otherwise. Settings → Megan → Opening photo picks what the opening shows: a different sharp photo each time, one
-photo of Megan every time, or a picture of your own. Each of these can be turned off in Settings → Megan.
+photo of Megan every time, or a picture of your own. Overview also shows a sharp photo of her beside your latest clip, a
+different one each day. Each of these can be turned off in Settings → Megan.
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
 fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and

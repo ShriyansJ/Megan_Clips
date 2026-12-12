@@ -6,6 +6,7 @@ import { go, openViewer, useGameStats, useStore } from "../lib/store";
 import { SelectionBar } from "../ui/Actions";
 import { Bar, Empty, Eye, gameColour } from "../ui/bits";
 import { ClipCard, Fav, GameLabel, thumbUrl, useTitle } from "../ui/ClipCard";
+import { PHOTOS, PhotosViewer, SHARP } from "../ui/Photos";
 import { useClipScene } from "../ui/Scene";
 import { GameTile, isDesktop } from "./Games";
 import { RecapReady } from "./Recap";
@@ -43,10 +44,13 @@ function Spotlight({ picks, list }: { picks: Pick[]; list: number[] }) {
   useClipScene(clip, at === 0 ? hero : null);
   return (
     <section aria-label="Spotlight" className="flex min-h-[clamp(300px,55vh,560px)] flex-col justify-end pb-7">
-      <div key={clip.id} className="max-w-[760px] animate-in">
-        <p className={`font-medium ${(clip.best ?? 0) >= 5 ? "text-gold" : "text-text/80"}`}>{why}</p>
-        <h1 className="num mt-1.5 line-clamp-2 font-display text-[clamp(28px,3.9vw,54px)] leading-[1.08] font-medium tracking-[-0.035em] text-balance">{title.text}</h1>
-        <p className="num mt-3 flex items-center gap-3 text-text/75"><GameLabel clip={clip} /><span>{ago(clip.recordedAt)}</span><span>{clock(clip.duration)}</span></p>
+      <div className="flex items-end justify-between gap-8">
+        <div key={clip.id} className="max-w-[760px] min-w-0 animate-in">
+          <p className={`font-medium ${(clip.best ?? 0) >= 5 ? "text-gold" : "text-text/80"}`}>{why}</p>
+          <h1 className="num mt-1.5 line-clamp-2 font-display text-[clamp(28px,3.9vw,54px)] leading-[1.08] font-medium tracking-[-0.035em] text-balance">{title.text}</h1>
+          <p className="num mt-3 flex items-center gap-3 text-text/75"><GameLabel clip={clip} /><span>{ago(clip.recordedAt)}</span><span>{clock(clip.duration)}</span></p>
+        </div>
+        <MeganToday />
       </div>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="flex gap-2.5">
@@ -66,6 +70,27 @@ function Spotlight({ picks, list }: { picks: Pick[]; list: number[] }) {
       </div>
     </section>
   );
+}
+
+/** Today's photo of Megan, sharp, beside the latest clip. A different sharp one each day: 7 and 17 have no common
+ *  factor, so all of them come round once every 17 days. Click it to look through every photo, starting from this one. */
+function MeganToday() {
+  const on = useStore((s) => s.prefs.daily), [open, setOpen] = useState(false);
+  if (!on) return null;
+  const d = new Date(), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  const i = SHARP[(day * 7) % SHARP.length], p = PHOTOS[i];
+  return <>
+    <button onClick={() => setOpen(true)} aria-label="Today's photo of Megan. Open the photos" title="See all the photos of Megan"
+      className="group relative mb-1 hidden aspect-[3/4] w-[clamp(170px,15vw,230px)] shrink-0 animate-in overflow-hidden rounded-2xl shadow-[0_18px_50px_rgb(0_0_0/.55)] min-[1100px]:block">
+      <img src={p.src} alt="" className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" style={{ objectPosition: p.focus }} />
+      <span aria-hidden className="megan-gloss absolute inset-0 opacity-60 transition-opacity group-hover:opacity-90" />
+      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3.5 pt-12 pb-3 text-left">
+        <span className="block text-[11.5px] font-semibold tracking-[0.14em] text-white/80 uppercase">Megan today</span>
+        <span className="mt-0.5 block text-[13px] text-white/90">{d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span>
+      </span>
+    </button>
+    {open && <PhotosViewer start={i} autoplay={false} onClose={() => setOpen(false)} />}
+  </>;
 }
 
 export function Overview() {
