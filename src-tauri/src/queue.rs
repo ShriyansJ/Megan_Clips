@@ -166,11 +166,15 @@ fn index(core: &Core, id: i64) -> Result<()> {
 
 /// `Game 2026-12-05 03-05-42.mp4` style names, in local time.
 fn date_in_name(path: &Path) -> Option<i64> {
-    use chrono::TimeZone;
+    use chrono::{Datelike, TimeZone};
     let name = path.file_stem()?.to_string_lossy().into_owned();
     (0..name.len().saturating_sub(18)).find_map(|i| {
         let part: String = name.get(i..i + 19)?.chars().map(|c| if c.is_ascii_digit() { c } else { '-' }).collect();
-        let t = chrono::NaiveDateTime::parse_from_str(&part, "%Y-%m-%d-%H-%M-%S").ok()?;
+        // Starting one character early, " 2026-…" would read as the year -2026.
+        if !part.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
+        let t = chrono::NaiveDateTime::parse_from_str(&part, "%Y-%m-%d-%H-%M-%S").ok().filter(|t| (1990..=2100).contains(&t.year()))?;
         Some(chrono::Local.from_local_datetime(&t).earliest()?.timestamp_millis())
     })
 }
@@ -486,6 +490,10 @@ mod tests {
     #[test]
     fn reads_dates_from_recorder_filenames() {
         assert!(date_in_name(Path::new("VALORANT   2026-04-05 17-45-54 compressed.mp4")).is_some());
+        use chrono::TimeZone;
+        let when = chrono::Local.with_ymd_and_hms(2026, 12, 12, 1, 0, 0).unwrap().timestamp_millis();
+        assert_eq!(date_in_name(Path::new("VALORANT 2026-12-12 01-00-00 compressed.mp4")), Some(when));
+        assert_eq!(date_in_name(Path::new("Game 0001-01-01 00-00-00.mp4")), None);
         assert!(date_in_name(Path::new("5k ace split.mp4")).is_none());
         assert!(date_in_name(Path::new("日本語クリップのとても長い名前です.mp4")).is_none());
     }

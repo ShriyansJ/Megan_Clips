@@ -28,6 +28,8 @@ type State = {
   route: Route; history: Route[]; query: string; filters: Filters; prefs: Prefs;
   selected: Set<number>; anchor: number | null;
   viewer: { id: number; list: number[]; at?: number } | null;
+  /** The clip being made into a copy for Discord, and the part of it, if a part was chosen. */
+  discord: { id: number; range: [number, number] | null } | null;
   menu: { x: number; y: number; ids: number[]; collection?: number } | null;
   toasts: Toast[];
   scene: Scene | null;
@@ -37,7 +39,7 @@ type State = {
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, menu: null, toasts: [], scene: null, clipping: null,
+  selected: new Set(), anchor: null, viewer: null, discord: null, menu: null, toasts: [], scene: null, clipping: null,
 }));
 const { setState: set, getState: get } = useStore;
 
@@ -235,7 +237,7 @@ export const SORT_LABELS: Record<Sort, string> = {
 
 export function filterClips(clips: Clip[], query: string, f: Filters, gameName: (id: number | null) => string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const since = f.date === "any" ? 0 : Date.now() - Number(f.date) * 86400_000;
+  const since = f.date === "any" ? -Infinity : Date.now() - Number(f.date) * 86400_000;
   return clips.filter((c) => {
     if (f.game === "unsorted" ? c.gameId != null : f.game !== "any" && c.gameId !== f.game) return false;
     if (f.favourites && !c.favourite) return false;

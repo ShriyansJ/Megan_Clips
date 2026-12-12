@@ -48,6 +48,8 @@ impl Db {
             tx.commit()?;
         }
         conn.pragma_update(None, "application_id", APPLICATION_ID)?;
+        // Up to 1.1.1, a name like "Game 2026-12-12 01-00-00" could be read as the year -2026, hiding the clip.
+        conn.execute("UPDATE clip_metadata SET recorded_at=NULL WHERE recorded_at < 631152000000", [])?;
         crate::games::seed_builtin(&conn)?;
         Ok(())
     }

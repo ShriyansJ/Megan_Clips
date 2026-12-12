@@ -2,6 +2,7 @@
 mod account;
 mod ai;
 mod commands;
+mod discord;
 mod db;
 mod games;
 mod highlights;
@@ -115,6 +116,10 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::clipping_preview,
             commands::save_clip,
             commands::trim_clip,
+            commands::discord_plan,
+            commands::export_for_discord,
+            commands::copy_discord_file,
+            commands::show_discord_file,
             commands::set_start_with_windows,
             commands::detect_ffmpeg,
             commands::download_model,

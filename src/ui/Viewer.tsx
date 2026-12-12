@@ -1,12 +1,13 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Pause, Play, Plus, RotateCw, ScanEye, Scissors, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
+  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { call, fileUrl, type Clip, type ClipDetail } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/format";
 import { act, closeViewer, go, openMade, setPrefs, toast, useGameMap, useStore } from "../lib/store";
+import { openDiscord } from "./Discord";
 import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
 import { Bar, Dot, gameColour, Popover, Select } from "./bits";
 import { Name } from "./Brand";
@@ -135,6 +136,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     if (r && (v.currentTime < r.start || v.currentTime >= r.end - 0.05)) v.currentTime = r.start;
     void v.play();
   }, []);
+  const discord = useCallback(() => { video.current?.pause(); const r = trimRef.current; openDiscord(clip.id, r ? [r.start, r.end] : null); }, [clip.id]);
   const toggleTrim = useCallback(() => setTrim((r) => (r ? null : length > SHORTEST ? { start: 0, end: length } : null)), [length]);
   const mark = useCallback((edge: keyof Range) => {
     const t = video.current!.currentTime;
@@ -167,14 +169,14 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
         ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: nextMoment,
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
         Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
-        t: toggleTrim, i: () => mark("start"), o: () => mark("end"),
+        t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord,
       };
       const run = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (run) { e.preventDefault(); run(); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, toggleTrim, mark]);
+  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, toggleTrim, mark, discord]);
 
   const wake = () => { setQuiet(false); clearTimeout(idle.current); idle.current = window.setTimeout(() => setQuiet(true), 2200); };
   useEffect(() => () => clearTimeout(idle.current), []);
@@ -202,6 +204,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
           <button className={button} aria-label="Next frame" title="Forward one frame ( . )" onClick={() => nudge(1)}><StepForward size={16} /></button>
           {clip.moments.length > 0 && <button className={button} aria-label="Next kill" title="Next kill (H)" onClick={nextMoment}><SkipForward size={16} /></button>}
           <button className={`${button} ${trim ? "!bg-accent-soft !text-accent" : ""}`} aria-label="Trim" aria-pressed={!!trim} title="Trim (T)" onClick={toggleTrim}><Scissors size={16} /></button>
+          <button className={button} aria-label="Post on Discord" title={trim ? "Post the trimmed part on Discord (D)" : "Post on Discord (D)"} onClick={discord}><Send size={16} /></button>
           <span className="num mx-2 shrink-0 text-[13px] text-muted"><span className="text-text">{clock(time, true)}</span><span className="hidden @md:inline"> / {clock(length, true)}</span></span>
           <div className="relative mx-1 flex min-w-16 flex-1 items-center">{clip.moments.map((m, i) => <Tick key={i} at={m / (length || 1)} />)}
           <input type="range" aria-label="Seek" className="range relative" min={0} max={length || 1} step={0.01} value={Math.min(time, length || 1)} tabIndex={-1}

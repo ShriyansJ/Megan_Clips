@@ -16,6 +16,7 @@ import { ContextMenu } from "./ui/Actions";
 import { Empty, Eye } from "./ui/bits";
 import { DEFAULT_NAME } from "./ui/Brand";
 import { Shell, Toasts, WindowControls } from "./ui/Shell";
+import { DiscordDialog } from "./ui/Discord";
 import { Viewer } from "./ui/Viewer";
 
 const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "clip-settings"]);
@@ -72,6 +73,7 @@ export function App() {
   return <>
     {welcome && route.page !== "settings" && !CLIPPING.has(route.page) ? <Welcome /> : <Shell overlay={viewing && <Viewer />}><Page key={`${route.page}:${route.id}`} route={route} /></Shell>}
     <ContextMenu />
+    <DiscordDialog />
     <Toasts />
   </>;
 }

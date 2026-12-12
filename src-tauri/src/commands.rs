@@ -89,6 +89,43 @@ pub async fn install_update(core: Ctx<'_>) -> Reply {
     Ok(updates::install(&core).await?)
 }
 
+// ---------------------------------------------------------------- Discord
+
+fn part(start: Option<f64>, end: Option<f64>) -> Option<(f64, f64)> {
+    start.zip(end)
+}
+
+#[tauri::command(async)]
+pub fn discord_plan(core: Ctx, id: i64, start: Option<f64>, end: Option<f64>, limit_mb: u32) -> Reply<crate::discord::Plan> {
+    Ok(crate::discord::plan_for(&core, id, part(start, end), limit_mb)?)
+}
+
+#[tauri::command(async)]
+pub fn export_for_discord(core: Ctx, id: i64, start: Option<f64>, end: Option<f64>, limit_mb: u32) -> Reply<crate::discord::Exported> {
+    Ok(crate::discord::export(&core, id, part(start, end), limit_mb)?)
+}
+
+/// Only for copies MEGAN made for Discord.
+fn discord_file(core: &Core, path: &Path) -> anyhow::Result<PathBuf> {
+    let path = path.canonicalize().context("that copy is no longer there")?;
+    let folder = crate::discord::folder(core).canonicalize().context("that copy is no longer there")?;
+    if !path.starts_with(&folder) {
+        return Err(anyhow!("that isn't a copy MEGAN made for Discord"));
+    }
+    Ok(path)
+}
+
+#[tauri::command(async)]
+pub fn copy_discord_file(core: Ctx, path: PathBuf) -> Reply {
+    Ok(crate::discord::copy_to_clipboard(&discord_file(&core, &path)?)?)
+}
+
+#[tauri::command(async)]
+pub fn show_discord_file(core: Ctx, path: PathBuf) -> Reply {
+    core.app.opener().reveal_item_in_dir(discord_file(&core, &path)?)?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------- app
 
 #[derive(Serialize)]

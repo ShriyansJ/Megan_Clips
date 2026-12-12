@@ -1,4 +1,5 @@
-import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Play, Plus, RotateCw, ScanEye, Tag, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Play, Plus, RotateCw, ScanEye, Send, Tag, X } from "lucide-react";
+import { openDiscord } from "./Discord";
 import { useMemo, useState } from "react";
 import { plural } from "../lib/format";
 import {
@@ -89,6 +90,7 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
         {menu.collection != null && <MenuItem icon={<X size={14} />} onClick={run(() => void setInCollection(menu.collection!, ids, false, "Removed from collection"))}>Remove from collection</MenuItem>}
         {line}
         {one && <MenuItem icon={<ScanEye size={14} />} onClick={run(() => go({ page: "similar", id: clip.id }))}>Find similar clips</MenuItem>}
+        {one && <MenuItem icon={<Send size={14} />} onClick={run(() => openDiscord(clip.id))}>Post on Discord…</MenuItem>}
         <MenuItem icon={<RotateCw size={14} />} onClick={run(() => void act("reanalyse", { ids }, `Queued ${plural(ids.length, "clip")} for AI`))}>Analyse again</MenuItem>
         {one && <>
           {line}
