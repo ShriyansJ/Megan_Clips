@@ -13,11 +13,14 @@
   --color-panel: #1c1414;
   --color-raised: #271b1b;
   --color-hover: #332424;
+  --color-pop: #211717; /* menus and popovers */
   --color-line: rgb(255 255 255 / 0.07);
   --color-line-2: rgb(255 255 255 / 0.13);
   --color-text: #f9f0ee;
   --color-muted: #bba6a3;
   --color-faint: #947f7c;
+  --color-wall-muted: #e2d2cf; /* muted and faint text over her photo, a step lighter */
+  --color-wall-faint: #cdb8b5;
   /* Megan's cherry: pink where it is read, red where it is pressed. Honey, like the streak in her hair, stays for your best rounds. */
   --color-accent: #ff7a8c;
   --color-accent-2: #d61f4c;
@@ -37,15 +40,24 @@
   @keyframes pop { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
 }
 
-/* The accent follows the photo of Megan behind the window. Registered as colours so one fades into the next. */
+/* The accent follows the colour scheme, or the photo of Megan behind the window, and the backgrounds follow the scheme
+   (src/lib/tint.ts). Registered as colours so one fades into the next. */
 @property --color-accent { syntax: "<color>"; inherits: true; initial-value: #ff7a8c; }
 @property --color-accent-2 { syntax: "<color>"; inherits: true; initial-value: #d61f4c; }
 @property --color-accent-soft { syntax: "<color>"; inherits: true; initial-value: rgb(255 122 140 / 0.14); }
 @property --color-accent-ink { syntax: "<color>"; inherits: true; initial-value: #ffbfc6; }
 @property --color-accent-press { syntax: "<color>"; inherits: true; initial-value: #bd1840; }
+@property --color-bg { syntax: "<color>"; inherits: true; initial-value: #100b0b; }
+@property --color-side { syntax: "<color>"; inherits: true; initial-value: #150e0e; }
+@property --color-panel { syntax: "<color>"; inherits: true; initial-value: #1c1414; }
+@property --color-raised { syntax: "<color>"; inherits: true; initial-value: #271b1b; }
+@property --color-pop { syntax: "<color>"; inherits: true; initial-value: #211717; }
+@property --color-text { syntax: "<color>"; inherits: true; initial-value: #f9f0ee; }
+@property --color-muted { syntax: "<color>"; inherits: true; initial-value: #bba6a3; }
 
 @layer base {
-  :root { transition: --color-accent 0.9s ease, --color-accent-2 0.9s ease, --color-accent-soft 0.9s ease, --color-accent-ink 0.9s ease, --color-accent-press 0.9s ease; }
+  :root { transition: --color-accent 0.9s ease, --color-accent-2 0.9s ease, --color-accent-soft 0.9s ease, --color-accent-ink 0.9s ease, --color-accent-press 0.9s ease,
+    --color-bg 0.6s ease, --color-side 0.6s ease, --color-panel 0.6s ease, --color-raised 0.6s ease, --color-pop 0.6s ease, --color-text 0.6s ease, --color-muted 0.6s ease; }
   html, body, #root { height: 100%; }
   body {
     background: var(--color-bg); color: var(--color-text); font-size: 13.5px; line-height: 1.45;
@@ -85,31 +97,31 @@
   .field:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
   .field::placeholder { color: var(--color-faint); }
   .card { background: rgb(255 255 255 / 0.04); border: 1px solid var(--color-line); border-radius: 14px; }
-  .pop { background: #211717; border: 1px solid var(--color-line-2); border-radius: 11px; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); }
+  .pop { background: var(--color-pop); border: 1px solid var(--color-line-2); border-radius: 11px; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); }
   .num { font-variant-numeric: tabular-nums; }
   .h-page { font-family: var(--font-display); font-weight: 500; font-size: 27px; letter-spacing: -0.03em; line-height: 1.25; }
   .h-sec { font-weight: 600; font-size: 16px; letter-spacing: -0.005em; }
   .clip-media { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--color-panel); }
   .clip-edge::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); transition: box-shadow 0.2s; }
   .clip-edge:hover::after { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.32); }
-  .chip-on-media { background: rgb(12 6 8 / 0.74); color: #fff; border-radius: 5px; padding: 1.5px 6px; font-size: 11.5px; font-weight: 500; }
+  .chip-on-media { background: color-mix(in srgb, var(--color-bg) 74%, transparent); color: #fff; border-radius: 5px; padding: 1.5px 6px; font-size: 11.5px; font-weight: 500; }
 }
 
 /* Cherry light from one corner and honey from the other, whatever the picture's own colours are. */
 /* Megan behind the whole window: darker where the words are, with a sheen across the top like glass. */
 .megan-wall { filter: blur(4px) saturate(1.3); transform: scale(1.03); }
-.megan-tint { background: linear-gradient(to right, rgb(16 11 11 / 0.5), rgb(16 11 11 / 0.18) 45%, transparent), linear-gradient(to top, rgb(16 11 11 / 0.45), transparent 35%); }
+.megan-tint { background: linear-gradient(to right, color-mix(in srgb, var(--color-bg) 50%, transparent), color-mix(in srgb, var(--color-bg) 18%, transparent) 45%, transparent), linear-gradient(to top, color-mix(in srgb, var(--color-bg) 45%, transparent), transparent 35%); }
 /* Over a photo, small text gets a soft shadow and panels turn to frosted glass, so everything stays readable. */
 .has-wall main, .has-wall nav { text-shadow: 0 1px 3px rgb(0 0 0 / 0.7), 0 0 12px rgb(0 0 0 / 0.35); }
-.has-wall main .text-muted, .has-wall nav .text-muted { color: #e2d2cf; }
-.has-wall main .text-faint, .has-wall nav .text-faint { color: #cdb8b5; }
-.has-wall .card { background: rgb(20 12 12 / 0.42); border-color: rgb(255 255 255 / 0.1); backdrop-filter: blur(14px); }
+.has-wall main .text-muted, .has-wall nav .text-muted { color: var(--color-wall-muted); }
+.has-wall main .text-faint, .has-wall nav .text-faint { color: var(--color-wall-faint); }
+.has-wall .card { background: color-mix(in srgb, var(--color-side) 42%, transparent); border-color: rgb(255 255 255 / 0.1); backdrop-filter: blur(14px); }
 .has-wall input, .has-wall .clip-media, .has-wall .chip-on-media, .has-wall .pop { text-shadow: none; }
 .megan-gloss {
   background:
     linear-gradient(118deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06) 26%, transparent 40%),
     linear-gradient(118deg, transparent 52%, rgb(255 255 255 / 0.11) 56%, transparent 62%),
-    radial-gradient(70% 55% at 88% 0%, rgb(255 196 210 / 0.16), transparent 70%);
+    radial-gradient(70% 55% at 88% 0%, color-mix(in srgb, var(--color-accent-ink) 16%, transparent), transparent 70%);
 }
 .cherry-light { background: radial-gradient(58% 62% at 0% 0%, color-mix(in srgb, var(--color-accent-2) 30%, transparent), transparent), radial-gradient(45% 50% at 100% 100%, rgb(196 118 52 / 0.14), transparent); }
 

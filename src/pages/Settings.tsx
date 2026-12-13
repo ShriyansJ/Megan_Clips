@@ -10,6 +10,7 @@ import { IntroPicker, IntroThumb } from "../ui/IntroPicker";
 import { PhotosViewer } from "../ui/Photos";
 import { showScreensaver } from "../ui/Screensaver";
 import { EFFECTS, EFFECT_NAMES, MONTHS, thisMonth, type SeasonPick } from "../ui/Season";
+import { clashes, SCHEMES, type Scheme, type SchemeBg } from "../lib/tint";
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
 import { ModelCard } from "./Processing";
@@ -32,6 +33,36 @@ function Threshold({ label, hint, value, min, max, onSave }: { label: string; hi
       <input type="range" aria-label={label} className="range !w-44" min={min} max={max} value={v} style={{ "--v": `${((v - min) / (max - min)) * 100}%` } as CSSProperties} onChange={(e) => setV(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       <span className="num w-11 text-right font-medium">{v}%</span>
     </Line>
+  );
+}
+
+const BACKGROUNDS: { id: SchemeBg; label: string }[] = [{ id: "tint", label: "Tinted" }, { id: "neutral", label: "Neutral" }, { id: "black", label: "Black" }];
+
+/** The colour scheme and background. Choosing a colour turns off colours from her photo, so the choice shows. */
+function SchemeLines() {
+  const scheme = useStore((s) => s.prefs.scheme), bg = useStore((s) => s.prefs.schemeBg), fromPhoto = useStore((s) => s.prefs.wall && s.prefs.tint);
+  const own = scheme.startsWith("#"), named = SCHEMES.find((x) => x.id === scheme);
+  const choose = (scheme: Scheme) => setPrefs({ scheme, tint: false });
+  const hint = fromPhoto ? "Colours from her photo is on, so the photo picks the colour for now. Choosing one here turns that off."
+    : own ? `Your own colour, ${scheme.toUpperCase()}.` : scheme === "cherry" ? "Cherry, MEGAN's own colours." : `${named?.name}. Best rounds stay honey, and problems stay orange.`;
+  return (
+    <>
+      <Line label="Colour scheme" hint={<>{hint}{clashes(scheme) && <span className="mt-0.5 block text-warn">That's close to the yellow, orange and green MEGAN uses for warnings, problems and done, so they'll be harder to tell apart.</span>}</>}>
+        <div className="flex flex-wrap justify-end gap-2" role="radiogroup" aria-label="Colour scheme">
+          {SCHEMES.map((x) => <button key={x.id} role="radio" aria-checked={x.id === scheme} aria-label={x.name} title={x.name} onClick={() => choose(x.id)}
+            className={`size-6 rounded-full ring-offset-2 ring-offset-bg transition ${x.id === scheme ? "ring-2 ring-text" : "hover:scale-110"}`} style={{ background: x.swatch }} />)}
+          <label title="Your own colour" className={`relative size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-bg transition focus-within:outline-2 focus-within:outline-accent ${own ? "ring-2 ring-text" : "hover:scale-110"}`}
+            style={{ background: own ? scheme : "conic-gradient(#ff5c7a, #c06cff, #4f8dff, #3fd0e0, #ff5c7a)" }}>
+            <input type="color" aria-label="Your own colour" className="absolute inset-0 size-full cursor-pointer opacity-0" value={own ? scheme : "#7c5cff"} onChange={(e) => choose(e.target.value as Scheme)} />
+          </label>
+        </div>
+      </Line>
+      <Line label="Background" hint="Tinted takes a hint of the colour scheme. Black is the darkest, for OLED screens.">
+        <div className="flex gap-1" role="radiogroup" aria-label="Background">
+          {BACKGROUNDS.map((b) => <button key={b.id} role="radio" aria-checked={b.id === bg} aria-pressed={b.id === bg} className="btn" onClick={() => setPrefs({ schemeBg: b.id })}>{b.label}</button>)}
+        </div>
+      </Line>
+    </>
   );
 }
 
@@ -86,6 +117,7 @@ export function SettingsPage() {
         <Group title="Appearance">
           <Line label="App name" hint="Call it whatever you like. Desktop and Start menu shortcuts keep their own name.">{app !== DEFAULT_NAME && <button className="btn btn-ghost" onClick={() => void saveSettings({ appName: DEFAULT_NAME })}>Use {DEFAULT_NAME}</button>}<NameField /></Line>
           <Line label="App picture" hint="Shown in the sidebar and on the taskbar. Shortcuts keep the original.">{s.logoImage && <button className="btn btn-ghost" onClick={() => void act("set_logo_image", { image: null, crop: null })}>Use original</button>}<Logo size={34} /><button className="btn" onClick={() => void logo()}>Choose picture…</button></Line>
+          <SchemeLines />
           <Line label="Overview image" hint={s.heroImage ? "Using your own picture behind the latest clip." : "Your latest clip plays here. You can use a picture instead."}>{s.heroImage && <button className="btn btn-ghost" onClick={() => void act("set_hero_image", { image: null })}>Use latest clip</button>}<button className="btn" onClick={() => void hero()}>Choose image…</button></Line>
           <Line label="Live previews" hint="Play clips when you point at them, and on the Overview."><Switch label="Live previews" on={s.hoverPreview} onChange={(hoverPreview) => void saveSettings({ hoverPreview })} /></Line>
           <Line label="Thumbnail quality" hint="Applies to new clips. Rebuild thumbnails in Storage Manager to update the rest."><Select label="Thumbnail quality" value={s.thumbWidth} options={[{ value: 480, label: "Compact" }, { value: 640, label: "Standard" }, { value: 960, label: "High" }, { value: 1280, label: "Highest" }]} onChange={(thumbWidth) => void saveSettings({ thumbWidth })} className="w-32" /></Line>
@@ -114,7 +146,7 @@ export function SettingsPage() {
         <Group title="Megan">
           <Line label="Megan behind every page" hint="Lightly blurred and glossy, starting on a different photo each time you open the app. Monthly Recap and Year in Review have their own."><Switch label="Megan behind every page" on={wall} onChange={(wall) => setPrefs({ wall })} /></Line>
           <Line label="Slideshow" hint={wall ? "Her photo changes every 10 to 15 seconds, fading from one to the next. Off keeps one photo until you open the app again." : "Turn on Megan behind every page to use this."}><Switch label="Slideshow" on={wall && slides} disabled={!wall} onChange={(slides) => setPrefs({ slides })} /></Line>
-          <Line label="Colours from her photo" hint={wall ? "Buttons, bars and highlights take their colour from the photo behind the app. Off keeps them cherry." : "Turn on Megan behind every page to use this."}><Switch label="Colours from her photo" on={wall && tint} disabled={!wall} onChange={(tint) => setPrefs({ tint })} /></Line>
+          <Line label="Colours from her photo" hint={wall ? "Buttons, bars and highlights take their colour from the photo behind the app. Off keeps your colour scheme." : "Turn on Megan behind every page to use this."}><Switch label="Colours from her photo" on={wall && tint} disabled={!wall} onChange={(tint) => setPrefs({ tint })} /></Line>
           <Line label="Opening" hint="Megan's eye opens onto her photo for a moment each time the window opens. Click or press any key to skip it."><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
           <Line label="Opening photo" hint={pick === -1 && ownIntro ? "Your own picture." : pick != null && pick >= 0 ? `Always photo ${pick + 1} of Megan.` : "A different sharp photo of Megan each time."}><IntroThumb /><button className="btn" onClick={() => setPicking(true)}>Choose…</button></Line>
           <Line label="Megan on Overview" hint="A sharp photo of her beside your latest clip, a different one each day. Click it to see them all."><Switch label="Megan on Overview" on={daily} onChange={(daily) => setPrefs({ daily })} /></Line>

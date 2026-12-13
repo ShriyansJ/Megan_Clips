@@ -217,7 +217,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
             </div>
           )}
         </div>
-        <div className={`flex items-center gap-1 bg-[#0d080a] px-3 py-2 transition-opacity ${full ? "absolute inset-x-0 bottom-0 bg-black/80" : ""} ${hide ? "opacity-0" : ""}`}>
+        <div className={`flex items-center gap-1 bg-[color-mix(in_srgb,var(--color-bg)_82%,black)] px-3 py-2 transition-opacity ${full ? "absolute inset-x-0 bottom-0 bg-black/80" : ""} ${hide ? "opacity-0" : ""}`}>
           <button className={button} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)" onClick={toggle}>{playing ? <Pause size={19} fill="currentColor" strokeWidth={0} /> : <Play size={19} fill="currentColor" strokeWidth={0} />}</button>
           <button className={button} aria-label="Previous frame" title="Back one frame ( , )" onClick={() => nudge(-1)}><StepBack size={16} /></button>
           <button className={button} aria-label="Next frame" title="Forward one frame ( . )" onClick={() => nudge(1)}><StepForward size={16} /></button>

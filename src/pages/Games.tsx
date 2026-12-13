@@ -25,7 +25,7 @@ export function Cover({ stats, className = "" }: { stats: GameStats; className?:
   const clip = useMemo(() => coverClip(stats.clips), [stats.clips]);
   const own = stats.game?.coverPath ?? stats.game?.artPath;
   const src = own ? fileUrl(own) : clip?.cacheKey ? thumbUrl(cache, clip.cacheKey) : null;
-  return src ? <img src={src} alt="" className={`size-full object-cover ${className}`} /> : <div className={`size-full ${className}`} style={{ background: `color-mix(in oklab, ${gameColour(stats.game)} 16%, #1c1414)` }} />;
+  return src ? <img src={src} alt="" className={`size-full object-cover ${className}`} /> : <div className={`size-full ${className}`} style={{ background: `color-mix(in oklab, ${gameColour(stats.game)} 16%, var(--color-panel))` }} />;
 }
 
 /** The game with the most clips leads, at twice the size. */
@@ -120,7 +120,7 @@ export function GameDialog({ initial, game, onClose }: { initial?: { name: strin
     </>}>
       <label className="block text-muted">Name<input autoFocus maxLength={60} className="field mt-1.5 w-full" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && void save()} /></label>
       <p className="mt-4 mb-2 text-muted">Colour</p>
-      <div className="flex gap-2.5">{COLOURS.concat(COLOURS.includes(colour) ? [] : colour).map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={c === colour} onClick={() => setColour(c)} className={`size-7 rounded-full ring-offset-2 ring-offset-[#211717] ${c === colour ? "ring-2 ring-white" : "hover:opacity-80"}`} style={{ background: c }} />)}</div>
+      <div className="flex gap-2.5">{COLOURS.concat(COLOURS.includes(colour) ? [] : colour).map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={c === colour} onClick={() => setColour(c)} className={`size-7 rounded-full ring-offset-2 ring-offset-pop ${c === colour ? "ring-2 ring-white" : "hover:opacity-80"}`} style={{ background: c }} />)}</div>
       {!game && <p className="mt-4 text-muted">{n ? `${plural(n, "clip")} will move here, and ${app} will use them to recognise more.` : `${app} looks for this game by name straight away. It gets much better once you sort a few clips into it yourself.`}</p>}
     </Dialog>
   );
