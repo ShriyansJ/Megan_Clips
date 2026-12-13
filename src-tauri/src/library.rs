@@ -1,8 +1,9 @@
-//! Finds clips on disk and keeps the database in step with them. Read-only with respect to your files.
+//! Finds clips on disk and keeps the database in step with them. The only change it ever makes to your files is a rename
+//! you ask for.
 use crate::state::{lock, Core};
 use crate::db::{self, now_ms};
 use crate::media::VIDEO_EXTS;
-use anyhow::Result;
+use anyhow::{anyhow, bail, Context, Result};
 use notify::{RecursiveMode, Watcher};
 use rusqlite::{params, OptionalExtension};
 use std::collections::{HashMap, HashSet};
@@ -269,9 +270,126 @@ pub fn refresh_watcher(core: &Arc<Core>) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- renaming
+
+/// A new name for a clip, checked the way Windows will check it, without the extension. Spaces and dots at the end are
+/// dropped, because Windows drops them anyway.
+pub fn clip_name(raw: &str) -> Result<String> {
+    let name = raw.trim().trim_end_matches(['.', ' ']).to_string();
+    if name.is_empty() {
+        bail!("give it a name");
+    }
+    if let Some(c) = name.chars().find(|c| r#"\/:*?"<>|"#.contains(*c) || c.is_control()) {
+        bail!("names can't contain {}", if c.is_control() { "control characters".to_string() } else { format!("{c}") });
+    }
+    if name.chars().count() > 150 {
+        bail!("that's too long: 150 characters at most");
+    }
+    let stem = name.split('.').next().unwrap_or_default().trim().to_ascii_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit() && stem.as_bytes()[3] != b'0');
+    if reserved {
+        bail!("Windows keeps the name {stem} for itself");
+    }
+    Ok(name)
+}
+
+/// Renames a clip's file in its own folder, keeping its extension, and never over another file.
+fn rename_file(old: &Path, name: &str) -> Result<PathBuf> {
+    if !old.is_file() {
+        bail!("the file isn't there right now, so it can't be renamed");
+    }
+    let ext = old.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let new = old.with_file_name(format!("{name}{ext}"));
+    let only_case = new.to_string_lossy().to_lowercase() == old.to_string_lossy().to_lowercase();
+    if !only_case && std::fs::symlink_metadata(&new).is_ok() {
+        bail!("there's already a file called {name}{ext} in that folder");
+    }
+    std::fs::rename(old, &new).map_err(|e| match e.raw_os_error() {
+        Some(32 | 33) => anyhow!("another app has it open. Close it there and try again"),
+        Some(5) => anyhow!("Windows didn't allow it (access denied)"),
+        _ => anyhow!(e).context("it couldn't be renamed"),
+    })?;
+    Ok(new)
+}
+
+/// Renames a clip, file and all. Its tags, favourite, game, collections and everything MEGAN worked out stay with it.
+pub fn rename_clip(core: &Core, id: i64, raw: &str) -> Result<String> {
+    let name = clip_name(raw)?;
+    let _scan = lock(&core.scan_lock); // so a scan can't see the file half-renamed
+    let old = db::clip_path(&core.db.lock(), id)?;
+    if !is_clip(&old) {
+        bail!("that isn't a video");
+    }
+    if old.file_stem().is_some_and(|s| s.to_string_lossy() == name) {
+        return Ok(name);
+    }
+    let new = rename_file(&old, &name)?;
+    let saved = (|| -> Result<()> {
+        let conn = core.db.lock();
+        let new = new.to_string_lossy();
+        // A clip whose file is gone can still hold this path; it gives it up, or the new path couldn't be recorded.
+        let freed = conn.execute("DELETE FROM clips WHERE path=?1 AND id<>?2 AND missing=1", params![new, id])?;
+        if freed > 0 {
+            tracing::info!("forgot a missing clip that was called {new}");
+        }
+        conn.execute("UPDATE clips SET path=?2,name=?3 WHERE id=?1", params![id, new, name]).context("the library couldn't be updated")?;
+        Ok(())
+    })();
+    if let Err(e) = saved {
+        let _ = std::fs::rename(&new, &old); // put the file back as it was
+        return Err(e);
+    }
+    tracing::info!("renamed {} to {}", old.display(), new.display());
+    Ok(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_names_like_windows_does() {
+        assert_eq!(clip_name("  Ace on Bind  ").unwrap(), "Ace on Bind");
+        assert_eq!(clip_name("clutch...").unwrap(), "clutch");
+        assert_eq!(clip_name("v1.2 final").unwrap(), "v1.2 final");
+        assert_eq!(clip_name("COM10").unwrap(), "COM10");
+        for bad in ["", "   ", "...", "a/b", "a\\b", "what?", "a:b", "x*", "<x>", "a|b", "\"quote\"", "tab\there"] {
+            assert!(clip_name(bad).is_err(), "{bad:?} should be refused");
+        }
+        for reserved in ["CON", "con", "Nul.backup", "COM1", "lpt9"] {
+            assert!(clip_name(reserved).unwrap_err().to_string().contains("keeps the name"), "{reserved}");
+        }
+        assert!(clip_name(&"a".repeat(151)).is_err());
+    }
+
+    #[test]
+    fn renames_in_place_and_never_over_another_file() {
+        let dir = std::env::temp_dir().join(format!("megan-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let clip = dir.join("Clip 1.MP4");
+        std::fs::write(&clip, b"video").unwrap();
+        std::fs::write(dir.join("Taken.MP4"), b"other").unwrap();
+
+        let err = rename_file(&clip, "Taken").unwrap_err().to_string();
+        assert!(err.contains("already a file called Taken.MP4"), "{err}");
+        assert_eq!(std::fs::read(dir.join("Taken.MP4")).unwrap(), b"other", "the other file is untouched");
+
+        let new = rename_file(&clip, "Ace on Bind").unwrap();
+        assert_eq!(new, dir.join("Ace on Bind.MP4"));
+        assert!(!clip.exists());
+        assert_eq!(std::fs::read(&new).unwrap(), b"video");
+
+        // Only the case changes: allowed, even though Windows says the name is taken.
+        let upper = rename_file(&new, "ACE ON BIND").unwrap();
+        let listed: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert!(listed.contains(&"ACE ON BIND.MP4".to_string()), "{listed:?}");
+
+        assert!(rename_file(&dir.join("gone.mp4"), "x").unwrap_err().to_string().contains("isn't there"));
+        let _ = upper;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn recognises_clips_and_skips_unfinished_files() {
         assert!(is_clip(Path::new("a/B.MP4")));

@@ -23,6 +23,7 @@ import { DiscordDialog } from "./ui/Discord";
 import { Viewer } from "./ui/Viewer";
 import { Screensaver } from "./ui/Screensaver";
 import { RecycleDialog } from "./ui/Recycle";
+import { RenameDialog } from "./ui/Rename";
 
 const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "clip-settings"]);
 
@@ -84,6 +85,7 @@ export function App() {
     <CopiesDialog />
     <CopiesReport />
     <RecycleDialog />
+    <RenameDialog />
     <Toasts />
     <Screensaver />
   </>;

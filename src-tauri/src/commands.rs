@@ -507,6 +507,14 @@ pub fn recycle_clips(core: Ctx, ids: Vec<i64>) -> Reply<Recycled> {
     Ok(Recycled { moved, kept })
 }
 
+/// Renames a clip's file in its folder, and says the name it ended up with.
+#[tauri::command(async)]
+pub fn rename_clip(core: Ctx, id: i64, name: String) -> Reply<String> {
+    let name = library::rename_clip(&core, id, &name)?;
+    core.library_changed();
+    Ok(name)
+}
+
 /// Stops tracking a folder. Records are kept (hidden), so adding it back restores tags and corrections.
 #[tauri::command(async)]
 pub fn remove_folder(core: Ctx, id: i64) -> Reply {

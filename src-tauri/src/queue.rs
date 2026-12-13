@@ -18,6 +18,8 @@ struct Job {
     id: i64,
     clip_id: i64,
     kind: String,
+    /// Where the clip was when the job started, so a rename part-way through is noticed.
+    path: String,
 }
 
 /// Anything marked running when the app starts was cut off by a shutdown.
@@ -84,7 +86,7 @@ fn claim(core: &Core) -> Result<Option<Job>> {
     let ai = core.model_ready();
     let conn = core.db.lock();
     // Thumbnails first: the library should look complete before AI work starts.
-    Ok(conn
+    let job = conn
         .query_row(
             "UPDATE jobs SET status='running', attempts=attempts+1, started_at=?1, error=NULL WHERE id=(
                SELECT j.id FROM jobs j JOIN clips c ON c.id=j.clip_id
@@ -92,9 +94,14 @@ fn claim(core: &Core) -> Result<Option<Job>> {
                ORDER BY CASE j.kind WHEN 'index' THEN 0 WHEN 'classify' THEN 1 ELSE 2 END, c.mtime DESC LIMIT 1)
              RETURNING id,clip_id,kind",
             params![now_ms(), ai],
-            |r| Ok(Job { id: r.get(0)?, clip_id: r.get(1)?, kind: r.get(2)? }),
+            |r| Ok(Job { id: r.get(0)?, clip_id: r.get(1)?, kind: r.get(2)?, path: String::new() }),
         )
-        .optional()?)
+        .optional()?;
+    job.map(|mut j| {
+        j.path = conn.query_row("SELECT path FROM clips WHERE id=?1", [j.clip_id], |r| r.get(0))?;
+        Ok(j)
+    })
+    .transpose()
 }
 
 fn finish(core: &Core, job: &Job, result: Result<()>) {
@@ -109,6 +116,14 @@ fn finish(core: &Core, job: &Job, result: Result<()>) {
         }
         Err(e) => {
             let path = db::clip_path(&conn, job.clip_id).unwrap_or_default();
+            // Renamed while it was being read: the old name has gone, so try again under the new one.
+            if path.to_string_lossy() != job.path && path.exists() {
+                tracing::info!("{} was renamed while {} ran, so it runs again", path.display(), job.kind);
+                let _ = conn.execute("UPDATE jobs SET status='queued',attempts=0 WHERE id=?1 AND status='running'", [job.id]);
+                drop(conn);
+                core.notify_workers();
+                return;
+            }
             if !path.exists() {
                 tracing::info!("{} disappeared before it was processed", path.display());
                 let _ = conn.execute("UPDATE clips SET missing=1 WHERE id=?1", [job.clip_id]);

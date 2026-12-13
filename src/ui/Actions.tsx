@@ -1,7 +1,8 @@
-import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Play, Plus, RotateCw, ScanEye, Send, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Gamepad2, Heart, LayoutGrid, Layers, List, Minimize2, Pencil, Play, Plus, RotateCw, ScanEye, Send, Tag, Trash2, X } from "lucide-react";
 import { openCopies, revealCopy, useCopyOf } from "./Copies";
 import { openDiscord } from "./Discord";
 import { askRecycle } from "./Recycle";
+import { askRename } from "./Rename";
 import { useMemo, useState } from "react";
 import { plural } from "../lib/format";
 import {
@@ -84,6 +85,7 @@ function MenuBody({ menu, setAsk }: { menu: NonNullable<ReturnType<typeof useSto
       {panel === "main" && <>
         {!one && <p className="px-2.5 pt-1 pb-1.5 text-xs text-faint">{plural(ids.length, "clip")} selected</p>}
         {one && <MenuItem icon={<Play size={14} />} onClick={run(() => openViewer(clip.id, [clip.id]))}>Open</MenuItem>}
+        {one && <MenuItem icon={<Pencil size={14} />} hint="F2" onClick={run(() => askRename(clip.id))}>Rename…</MenuItem>}
         {review > 0 && <MenuItem icon={<Check size={14} />} onClick={run(() => void act("confirm_games", { ids }, "Confirmed"))}>{one ? `Confirm game` : `Confirm ${review} flagged`}</MenuItem>}
         <MenuItem icon={<Gamepad2 size={14} />} hint={arrow} onClick={() => setPanel("game")}>Set game</MenuItem>
         {line}

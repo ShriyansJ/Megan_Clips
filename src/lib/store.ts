@@ -52,6 +52,7 @@ type State = {
   clipping: ClipStatus | null;
   /** Clips waiting to be confirmed for the Recycle Bin. */
   recycleAsk: number[] | null;
+  /** The clip being renamed. */ renameAsk: number | null;
   /** The screensaver is showing. */
   saver: boolean;
   /** A game, or anything fullscreen, is in front, so nothing moves for nothing. */
@@ -61,7 +62,7 @@ type State = {
 export const useStore = create<State>(() => ({
   ready: false, fatal: null, info: null, account: null, clips: [], byId: new Map(), games: [], collections: [], queue: null, queueTick: 0,
   route: { page: "overview" }, history: [], query: "", filters: NO_FILTERS, prefs: prefs(),
-  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, slide: null, clipping: null, recycleAsk: null, saver: false, gaming: false,
+  selected: new Set(), anchor: null, viewer: null, discord: null, copyAsk: null, copies: null, menu: null, toasts: [], scene: null, wall: null, slide: null, clipping: null, recycleAsk: null, renameAsk: null, saver: false, gaming: false,
 }));
 const { setState: set, getState: get } = useStore;
 

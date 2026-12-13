@@ -168,6 +168,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::set_intro_image,
             commands::idle,
             commands::recycle_clips,
+            commands::rename_clip,
             commands::set_logo_image,
             commands::list_collections,
             commands::save_collection,

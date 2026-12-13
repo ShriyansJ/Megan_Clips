@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.7_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.8_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -68,7 +68,9 @@ every day you clipped, the games you played most and your best rounds, compared 
 Overview tells you it's there. It has a **Share** picture too.
 
 **Make it yours.** Settings is split into tabs, and the search box at the top finds any setting. Click a
-sidebar section's name to fold it away; MEGAN remembers which are open. Settings →
+sidebar section's name to fold it away; MEGAN remembers which are open. To rename a clip, right-click it and choose
+**Rename**, press F2, or click the pencil in the viewer: the file on your PC is renamed too, and its tags, favourite and
+collections stay with it. Settings →
 Appearance changes the app's name and picture, and its colours: cherry, rose, violet,
 ocean, ice, mono or any colour you pick, on a tinted, neutral or black background. When MEGAN opens, its cherry eye opens onto
 a sharp photo of Megan, which then softens into the background behind every page. From there the photo changes every

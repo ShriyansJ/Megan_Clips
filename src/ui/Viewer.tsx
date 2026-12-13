@@ -14,6 +14,7 @@ import { Name } from "./Brand";
 import { Fav } from "./ClipCard";
 import { revealCopy, useCopyOf } from "./Copies";
 import { askRecycle, RecycleButton } from "./Recycle";
+import { askRename, RenameButton } from "./Rename";
 
 /** Start a little before the kill, so you see it happen. */
 const LEAD = 1.5;
@@ -73,6 +74,7 @@ export function Viewer() {
             <button className="btn btn-ghost btn-icon" aria-label="Next clip" title="Next (N)" disabled={at >= viewer.list.length - 1} onClick={() => step(1)}><ChevronRight size={18} /></button>
           </div>
         )}
+        <RenameButton id={clip.id} size={16} className="btn btn-ghost btn-icon" />
         <Fav clip={clip} size={18} className="btn btn-ghost btn-icon" />
         <RecycleButton id={clip.id} size={17} className="btn btn-ghost btn-icon" />
       </div>
@@ -186,7 +188,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
         ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: () => (e.shiftKey ? lastMoment() : nextMoment()),
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
         Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
-        t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord, Delete: () => askRecycle([clip.id]),
+        t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord, Delete: () => askRecycle([clip.id]), F2: () => askRename(clip.id),
       };
       const run = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (run) { e.preventDefault(); run(); }

@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Clip } from "../lib/api";
 import { askRecycle } from "./Recycle";
+import { askRename } from "./Rename";
 import { clearSelection, selectAll, useStore } from "../lib/store";
 import { ClipCard, ClipRow, LIST_COLS } from "./ClipCard";
 
@@ -51,6 +52,7 @@ export function ClipGrid({ sections, header, scrollTo }: { sections: Section[]; 
       if (e.ctrlKey && e.key === "a") { e.preventDefault(); selectAll(ids); }
       if (e.key === "Escape") clearSelection();
       if (e.key === "Delete" && useStore.getState().selected.size) askRecycle([...useStore.getState().selected]);
+      if (e.key === "F2" && useStore.getState().selected.size === 1) { e.preventDefault(); askRename([...useStore.getState().selected][0]); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
