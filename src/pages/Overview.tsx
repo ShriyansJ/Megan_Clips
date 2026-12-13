@@ -2,7 +2,7 @@ import { ChevronRight, Play } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { fileUrl, type Clip } from "../lib/api";
 import { ago, bestLabel, bytes, clock, footage, plural } from "../lib/format";
-import { go, openViewer, useGameStats, useStore } from "../lib/store";
+import { go, openSettings, openViewer, useGameStats, useStore } from "../lib/store";
 import { SelectionBar } from "../ui/Actions";
 import { Bar, Empty, Eye, gameColour } from "../ui/bits";
 import { ClipCard, Fav, GameLabel, thumbUrl, useTitle } from "../ui/ClipCard";
@@ -142,7 +142,7 @@ function Progress() {
     <section aria-label="Processing" className="mt-6 flex items-center gap-4 rounded-xl border border-line bg-panel px-4 py-3">
       <Eye size={30} busy={busy} className="shrink-0" />
       <div className="num min-w-0 flex-1"><p>{text}</p>{value != null && <div className="mt-2 max-w-xl"><Bar label="Progress" value={value} /></div>}</div>
-      <button className="btn" onClick={() => go({ page: to })}>{action}</button>
+      <button className="btn" onClick={() => (to === "settings" ? openSettings("processing") : go({ page: to }))}>{action}</button>
     </section>
   );
   const indexing = q.index.queued + q.index.running, thinking = q.classify.queued + q.classify.running, paused = info.settings.paused;

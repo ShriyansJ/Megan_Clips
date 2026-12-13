@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.6_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.7_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -55,8 +55,8 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    still work. Right-click the tray icon to save a clip or quit.
 10. **Stay up to date.** When you open MEGAN and a new version is out, it updates itself: it closes for a moment and opens
     again, with your library and settings as they were. It never does this while a game is open. A version that comes
-    out while MEGAN is open shows in the sidebar; click **Update** or just open MEGAN next time. Settings → Updates
-    turns updating by itself off, checks by hand, or stops checking.
+    out while MEGAN is open shows in the sidebar; click **Update** or just open MEGAN next time. Settings → General →
+    Updates turns updating by itself off, checks by hand, or stops checking.
 
 **Monthly Recap.** Under **Discover → Monthly Recap**, each month gets a page of your real clips: how many you made, your
 clip of the month, a calendar of the days you clipped, the games you played, the time of day you clip most and your best
@@ -67,7 +67,9 @@ it, square for a post or tall for a story: save it, or copy it and paste it stra
 every day you clipped, the games you played most and your best rounds, compared with the year before. Through December,
 Overview tells you it's there. It has a **Share** picture too.
 
-**Make it yours.** Settings → Appearance changes the app's name and picture, and its colours: cherry, rose, violet,
+**Make it yours.** Settings is split into tabs, and the search box at the top finds any setting. Click a
+sidebar section's name to fold it away; MEGAN remembers which are open. Settings →
+Appearance changes the app's name and picture, and its colours: cherry, rose, violet,
 ocean, ice, mono or any colour you pick, on a tinted, neutral or black background. When MEGAN opens, its cherry eye opens onto
 a sharp photo of Megan, which then softens into the background behind every page. From there the photo changes every
 10 to 15 seconds, and if Colours from her photo is on, buttons and highlights take their colour from it: blue with a blue photo, pink
@@ -80,8 +82,8 @@ moving the mouse brings MEGAN back. Neither runs while a game is open. Each of t
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
 fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and
-carries on when you stop. To let it keep working while you play, turn on Settings → Processing → **Keep working while I
-play**. If the
+carries on when you stop. To let it keep working while you play, turn on Settings → AI and processing → **Keep working
+while I play**. If the
 Recorder says the picture is black, the game is in exclusive fullscreen; switch it to borderless or windowed.
 If MEGAN says Windows won't let it save in a folder, Windows Security's Controlled folder access is blocking it: allow
 MEGAN under Virus & threat protection → Ransomware protection, or choose another folder in **Clip Settings**. If you

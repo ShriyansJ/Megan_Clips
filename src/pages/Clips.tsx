@@ -2,7 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { call, type Clip, type Match } from "../lib/api";
 import { bytes, footage, plural } from "../lib/format";
-import { go, NO_FILTERS, saveSettings, setQuery, useStore, useVisible } from "../lib/store";
+import { go, NO_FILTERS, openSettings, saveSettings, setQuery, useStore, useVisible } from "../lib/store";
 import { FilterBar, isFiltered, SelectionBar } from "../ui/Actions";
 import { Empty, PageHead, Select } from "../ui/bits";
 import { Name } from "../ui/Brand";
@@ -38,7 +38,7 @@ export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFa
 export function Clips() {
   const clips = useStore((s) => s.clips), scanning = useStore((s) => s.info!.scan.running);
   return <ClipPage title="All Clips" clips={clips} empty={scanning ? <Empty title="Looking through your folder">Clips appear here as they are found.</Empty>
-    : <Empty title="No clips found" action={<button className="btn" onClick={() => go({ page: "settings" })}>Manage folders</button>}>The folders you added don't contain any video files <Name /> can read.</Empty>} />;
+    : <Empty title="No clips found" action={<button className="btn" onClick={() => openSettings("library")}>Manage folders</button>}>The folders you added don't contain any video files <Name /> can read.</Empty>} />;
 }
 
 export function Favourites() {

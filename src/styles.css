@@ -180,3 +180,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Settings search: groups, and whole tabs, with nothing that matches are hidden, and a line says when nothing does. */
+.settings-found [data-group]:not(:has([data-setting], [data-extra])), .settings-found [data-tab]:not(:has([data-setting], [data-extra])) { display: none; }
+.settings-none { display: none; }
+.settings-found:not(:has([data-setting], [data-extra])) .settings-none { display: block; }

@@ -5,7 +5,7 @@ import { act, checkAccount, saveSettings, signOut, toast, useStore } from "../li
 import { Dialog, Switch } from "../ui/bits";
 import { useName } from "../ui/Brand";
 import { Field, Password, Problem, RecoveryCode } from "./Account";
-import { Group, Line } from "./Settings";
+import { Extra, Group, Line } from "./Settings";
 
 export function AccountGroup() {
   const account = useStore((s) => s.account), [dialog, setDialog] = useState<"password" | "code" | null>(null);
@@ -14,7 +14,7 @@ export function AccountGroup() {
   return (
     <Group title="Account">
       <Line label={account.username ?? ""} hint={<>{account.email}<br />Kept on this PC only. Nothing is uploaded.</>}><button className="btn" onClick={() => void signOut()}><LogOut size={15} />Sign out</button></Line>
-      <Line label="Keep me signed in" hint="Open without asking for your password. Signing out turns this off."><Switch label="Keep me signed in" on={account.staySignedIn} onChange={async (stay) => { if ((await act("set_stay_signed_in", { stay })) !== undefined) void checkAccount(); }} /></Line>
+      <Line label="Keep me signed in" words="account login password" hint="Open without asking for your password. Signing out turns this off."><Switch label="Keep me signed in" on={account.staySignedIn} onChange={async (stay) => { if ((await act("set_stay_signed_in", { stay })) !== undefined) void checkAccount(); }} /></Line>
       <Line label="Password"><button className="btn" onClick={() => setDialog("password")}>Change password…</button></Line>
       <Line label="Recovery code" hint="Lets you choose a new password if you forget yours. Lost it? Make a new one; the old one stops working."><button className="btn" onClick={() => setDialog("code")}>Make a new code…</button></Line>
       {dialog === "password" && <ChangePassword onClose={() => setDialog(null)} />}
@@ -82,8 +82,8 @@ export function UpdatesGroup() {
       <Line label={`${app} ${info.version}`} hint={<span className={u.error && !busy && !u.available ? "text-warn" : ""}>{status}</span>}>
         {u.available ? <InstallButton /> : <button className="btn" disabled={busy} onClick={() => void act("check_for_update")}><RefreshCw size={15} className={u.checking ? "animate-spin" : ""} />Check for updates</button>}
       </Line>
-      {u.available?.notes && !busy && <div className="mb-3 max-h-40 overflow-y-auto rounded-lg border border-line bg-white/[0.03] p-3 text-muted whitespace-pre-line selectable">{u.available.notes.replace(/[#*`]/g, "").trim()}</div>}
-      <Line label="Check automatically" hint={`Asks GitHub when ${app} opens, and twice a day, whether there's a newer version. Nothing about you or your clips is sent.`}>
+      {u.available?.notes && !busy && <Extra><div className="mb-3 max-h-40 overflow-y-auto rounded-lg border border-line bg-white/[0.03] p-3 text-muted whitespace-pre-line selectable">{u.available.notes.replace(/[#*`]/g, "").trim()}</div></Extra>}
+      <Line label="Check automatically" words="update" hint={`Asks GitHub when ${app} opens, and twice a day, whether there's a newer version. Nothing about you or your clips is sent.`}>
         <Switch label="Check automatically" on={info.settings.checkUpdates} onChange={(checkUpdates) => void saveSettings({ checkUpdates })} />
       </Line>
       <Line label="Update when it opens" hint={!info.settings.checkUpdates ? "Turn on Check automatically to use this." : info.settings.autoUpdate

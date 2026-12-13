@@ -10,6 +10,7 @@ export type Page =
   | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
+export type SettingsTab = "general" | "library" | "look" | "megan" | "processing";
 export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";
 export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5" };
 export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any" };
@@ -20,11 +21,12 @@ type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: 
   /** The opening's photo: null for a different sharp one each time, a place in PHOTOS, or -1 for your own picture. */ introPick: number | null;
   /** MEGAN's copy of your own opening picture. */ introImage: string | null; /** Today's photo of Megan on Overview. */ daily: boolean;
   /** Minutes away before the screensaver, or 0 for never. */ saver: number; /** What drifts across the window: the month's, one in particular, or nothing. */ season: SeasonPick;
-  /** The colours of buttons and highlights. */ scheme: Scheme; /** The colour of the backgrounds. */ schemeBg: SchemeBg };
+  /** The colours of buttons and highlights. */ scheme: Scheme; /** The colour of the backgrounds. */ schemeBg: SchemeBg; /** The Settings tab you were last on. */ settingsTab: SettingsTab;
+  /** The sidebar's sections that are open. */ navOpen: string[] };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true, saver: 5, season: "month", scheme: "cherry", schemeBg: "tint" };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true, saver: 5, season: "month", scheme: "cherry", schemeBg: "tint", settingsTab: "general", navOpen: ["Library"] };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 
@@ -193,6 +195,8 @@ export function back() {
   const last = history.at(-1);
   if (last) set({ route: last, history: history.slice(0, -1), selected: new Set(), filters: NO_FILTERS, query: "" });
 }
+/** Settings, open on one tab. */
+export const openSettings = (tab: SettingsTab) => { setPrefs({ settingsTab: tab }); go({ page: "settings" }); };
 export function setPrefs(p: Partial<Prefs>) {
   const next = { ...get().prefs, ...p };
   set({ prefs: next });

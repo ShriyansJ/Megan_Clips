@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarHeart, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ArrowLeft, CalendarHeart, ChevronDown, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
   ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -48,6 +48,8 @@ function Sidebar() {
   const todo = stage.left, total = stage.done + todo;
   const keyTrouble = useStore((s) => s.clipping?.hotkeyTrouble?.filter(Boolean).length ?? 0);
   const badge: Partial<Record<Page, number>> = { ai: queue ? queue.needsReview + queue.classify.failed : 0, import: queue?.index.failed ?? 0, "clip-keys": keyTrouble };
+  const navOpen = useStore((s) => s.prefs.navOpen);
+  const toggle = (title: string) => setPrefs({ navOpen: navOpen.includes(title) ? navOpen.filter((t) => t !== title) : [...navOpen, title] });
   return (
     <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col transition-[width,background-color] duration-200 ease-out ${wall ? "border-r border-white/10 bg-side/30 backdrop-blur-2xl" : "bg-side/70"} ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
@@ -55,10 +57,22 @@ function Sidebar() {
         {!collapsed && <span className={`pointer-events-none min-w-0 font-display font-semibold tracking-[0.02em] ${name.length > 10 ? "line-clamp-2 text-[13px] leading-[1.25] break-words" : "truncate text-[16px]"}`}>{name}</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3">
-        {NAV.map((g) => (
-          <div key={g.title} className="mt-3.5 first:mt-1">
-            {collapsed ? <div className="mx-2 mb-2 border-t border-line" /> : <p className="mb-1 px-2.5 text-[12px] text-faint">{g.title}</p>}
-            {g.items.map(({ page: p, label, icon: Icon }) => (
+        {NAV.map((g) => {
+          // With the sidebar narrowed to icons every section shows. A closed section still shows the page you're on, and
+          // a dot when something inside it needs you.
+          const open = collapsed || navOpen.includes(g.title), id = `nav-${g.title.toLowerCase()}`;
+          const items = open ? g.items : g.items.filter((i) => i.page === current);
+          const waiting = !open && g.items.some((i) => badge[i.page] && i.page !== current);
+          return (
+          <div key={g.title} className="mt-2 first:mt-1">
+            {collapsed ? <div className="mx-2 mt-3.5 mb-2 border-t border-line" />
+              : <button aria-expanded={open} aria-controls={id} onClick={() => toggle(g.title)} className="group/sec mb-0.5 flex h-7 w-full items-center gap-1.5 rounded-md px-2.5 text-[12px] text-faint transition-colors hover:text-text">
+                  <span className="flex-1 text-left">{g.title}</span>
+                  {waiting && <span className="size-1.5 rounded-full bg-warn" aria-label="Needs a look" />}
+                  <ChevronDown size={13} className={`opacity-60 transition-transform duration-200 group-hover/sec:opacity-100 ${open ? "" : "-rotate-90"}`} />
+                </button>}
+            <div id={id} key={open ? "open" : "shut"} className={open && !collapsed ? "animate-in" : ""}>
+            {items.map(({ page: p, label, icon: Icon }) => (
               <button key={p} title={collapsed ? label : undefined} aria-label={label} aria-current={current === p ? "page" : undefined} onClick={() => go({ page: p })}
                 className={`relative mb-px flex h-[34px] w-full items-center gap-3 rounded-lg transition-colors ${collapsed ? "justify-center" : "px-2.5"} ${current === p ? "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-accent)_20%,transparent),color-mix(in_srgb,var(--color-accent)_3%,transparent))] text-text" : "text-muted hover:bg-white/5 hover:text-text"}`}>
                 {current === p && <Slit height={24} className="absolute top-[5px] -left-[2px] text-accent" />}
@@ -69,8 +83,10 @@ function Sidebar() {
                   : <span className="num rounded-md bg-warn/15 px-1.5 text-xs font-medium text-warn">{badge[p]! > 999 ? "999+" : badge[p]}</span>)}
               </button>
             ))}
+            </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       <UpdateNow collapsed={collapsed} />
       <ClippingNow collapsed={collapsed} />

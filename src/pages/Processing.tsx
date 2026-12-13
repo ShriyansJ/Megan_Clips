@@ -2,7 +2,7 @@ import { Check, Download, Pause, Play, RefreshCw, RotateCw } from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, type JobStatus, type QueueItem } from "../lib/api";
 import { ago, bytes, percent, plural } from "../lib/format";
-import { act, go, openViewer, saveSettings, useGameMap, useStore } from "../lib/store";
+import { act, openSettings, openViewer, saveSettings, useGameMap, useStore } from "../lib/store";
 import { Bar, Eye, PageHead, Popover, Select } from "../ui/bits";
 import { GamePicker } from "../ui/Actions";
 import { ClipMedia } from "../ui/ClipCard";
@@ -73,7 +73,7 @@ export function ImportQueue() {
       <div className="px-7 pb-16">
         <Figures items={[["Files discovered", q.discovered], ["Indexed", q.index.done], ["Waiting", q.index.queued], ["Working", q.index.running], ["Failed", q.index.failed, "text-bad"]]} />
         {left > 0 && <div className="mt-6"><p className="num mb-2 text-muted">{info.settings.paused ? "Paused" : `${q.perMinute} clips in the last minute${eta(left, q.perMinute)}`}</p><Bar label="Import progress" value={q.index.done / (q.discovered || 1)} /></div>}
-        {!info.ffmpeg && <p className="mt-6 rounded-xl bg-bad/10 p-4 text-bad">FFmpeg wasn't found, so clips can't be read. <button className="underline" onClick={() => go({ page: "settings" })}>Fix this in Settings</button></p>}
+        {!info.ffmpeg && <p className="mt-6 rounded-xl bg-bad/10 p-4 text-bad">FFmpeg wasn't found, so clips can't be read. <button className="underline" onClick={() => openSettings("processing")}>Fix this in Settings</button></p>}
         {info.scan.error && <p className="mt-6 rounded-xl bg-bad/10 p-4 text-bad">The last scan stopped early: {info.scan.error}</p>}
         <Jobs kind="index" />
       </div>
