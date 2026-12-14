@@ -203,7 +203,8 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
   const button = "grid size-9 place-items-center rounded-lg text-text/85 hover:bg-white/10 hover:text-text shrink-0";
   return (
     <div className="@container flex min-w-0 flex-1 flex-col gap-3">
-      <div className="relative">
+      {/* A flex column so a clip taller than 16:9 shrinks to fit, instead of pushing the controls off the screen. */}
+      <div className="relative flex min-h-0 flex-col">
       {!full && <LiveGlow video={video} playing={playing} />}
       <div ref={frame} onPointerMove={wake} className={`${full ? "fixed inset-0 z-[70]" : "relative min-h-0 overflow-hidden rounded-xl"} flex flex-col bg-black ${hide ? "cursor-none" : ""}`}>
         <div className={`relative min-h-0 ${full ? "flex-1" : ""}`} style={full ? undefined : { aspectRatio: `${clip.width || 16} / ${clip.height || 9}` }}>
