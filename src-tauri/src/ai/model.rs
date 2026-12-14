@@ -49,35 +49,47 @@ pub fn download(data: &Path, cancel: &AtomicBool, mut progress: impl FnMut(u64, 
             continue;
         }
         let url = format!("https://huggingface.co/immich-app/{MODEL_ID}/resolve/{REVISION}/{remote}");
-        let mut res = ureq::get(&url).call().context("could not reach huggingface.co to download the model")?;
-        let mut body = res.body_mut().with_config().limit(size + 1).reader();
-        let part = d.join(format!("{name}.part"));
-        let mut file = std::fs::File::create(&part)?;
-        let mut hash = Sha256::new();
-        let mut buf = vec![0u8; 1 << 18];
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                drop(file);
-                let _ = std::fs::remove_file(&part);
-                bail!("cancelled");
-            }
-            let n = body.read(&mut buf).context("the download was interrupted")?;
-            if n == 0 {
-                break;
-            }
-            file.write_all(&buf[..n]).context("could not write the model file")?;
-            hash.update(&buf[..n]);
-            done += n as u64;
-            progress(done, total);
-        }
-        file.sync_all()?;
-        drop(file);
-        let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        if got != sha {
-            let _ = std::fs::remove_file(&part);
-            bail!("{name} failed its integrity check; please try again");
-        }
-        std::fs::rename(&part, &dest)?;
+        let before = done;
+        fetch(&url, &dest, size, sha, cancel, |got| progress(before + got, total))?;
+        done += size;
     }
+    Ok(())
+}
+
+/// Downloads one file to `dest`, checking its size and SHA-256 before it takes the file's place. `progress` is told the
+/// bytes so far.
+pub fn fetch(url: &str, dest: &Path, size: u64, sha: &str, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> Result<()> {
+    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let host = url.split('/').nth(2).unwrap_or(url);
+    let mut res = ureq::get(url).call().with_context(|| format!("could not reach {host} to download the model"))?;
+    let mut body = res.body_mut().with_config().limit(size + 1).reader();
+    let part = dest.with_file_name(format!("{name}.part"));
+    let mut file = std::fs::File::create(&part)?;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1 << 18];
+    let mut done = 0;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            drop(file);
+            let _ = std::fs::remove_file(&part);
+            bail!("cancelled");
+        }
+        let n = body.read(&mut buf).context("the download was interrupted")?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).context("could not write the model file")?;
+        hash.update(&buf[..n]);
+        done += n as u64;
+        progress(done);
+    }
+    file.sync_all()?;
+    drop(file);
+    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got != sha {
+        let _ = std::fs::remove_file(&part);
+        bail!("{name} failed its integrity check; please try again");
+    }
+    std::fs::rename(&part, dest)?;
     Ok(())
 }

@@ -7,11 +7,13 @@ mod notice;
 mod encoder;
 mod save;
 mod video;
+mod voice;
 
 use crate::state::{lock, Core};
 use anyhow::{anyhow, Result};
 use buffer::Buffer;
 pub use buffer::RECORDER;
+pub use voice::{learn as learn_voice, learned as voice_learned, turned_off as voice_off};
 
 /// The small corner card, for news from the rest of MEGAN while its window may be hidden.
 pub fn notice(title: &str, detail: &str, good: bool) {
@@ -42,6 +44,21 @@ pub enum Sound {
     Everything,
     App,
     None,
+}
+
+/// The shape of saved clips.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Aspect {
+    /// The shape the game runs in.
+    #[default]
+    Game,
+    /// 16:9, the whole picture squashed or stretched to fill it.
+    Stretch,
+    /// 16:9, the whole picture with black bars where it doesn't fill it.
+    Fit,
+    /// 16:9, filled by the middle of the picture, losing what sticks out.
+    Crop,
 }
 
 /// A hotkey and how far back the clip it saves goes. Keys are empty when the hotkey isn't set.
@@ -83,6 +100,7 @@ pub struct ClipSettings {
     pub fps: u32,
     /// Tallest picture to record; 0 keeps the original size.
     pub height: u32,
+    pub aspect: Aspect,
     /// Megabits a second for 1080p at 60 frames.
     pub quality: u32,
     /// Saved clips are made smaller with HEVC at this many megabits a second for 1080p at 60 frames; 0 keeps them as recorded.
@@ -96,6 +114,8 @@ pub struct ClipSettings {
     pub chime: bool,
     /// A small card in the corner of the screen when a clip is saved.
     pub notice: bool,
+    /// Saying "Megan, clip that" saves the last 30 seconds, if it's your voice.
+    pub voice: bool,
     /// Closing the window leaves clipping on, in the notification area.
     pub keep_running: bool,
     pub folder: Option<String>,
@@ -116,6 +136,7 @@ impl Default for ClipSettings {
             old_seconds: None,
             fps: 60,
             height: 0,
+            aspect: Aspect::Game,
             quality: 20,
             compress: 6,
             sound: Sound::Everything,
@@ -124,6 +145,7 @@ impl Default for ClipSettings {
             mic_volume: 100,
             chime: true,
             notice: true,
+            voice: true,
             keep_running: true,
             folder: None,
             always: vec![],
@@ -138,9 +160,10 @@ fn default_binds() -> Vec<Bind> {
 }
 
 impl ClipSettings {
-    /// How far back the longest hotkey reaches, which is how much is kept.
+    /// How far back the longest hotkey, or your voice, reaches, which is how much is kept.
     pub fn longest(&self) -> u32 {
-        self.binds.iter().map(|b| b.seconds).max().unwrap_or(30)
+        let keys = self.binds.iter().map(|b| b.seconds).max().unwrap_or(30);
+        if self.voice { keys.max(voice::SECONDS) } else { keys }
     }
 
     pub fn sanitise(mut self) -> Self {
@@ -191,6 +214,7 @@ pub struct Status {
     black: bool,
     /// One for each hotkey.
     hotkey_trouble: Vec<Option<String>>,
+    voice: voice::VoiceStatus,
 }
 
 #[derive(Clone, PartialEq)]
@@ -225,6 +249,7 @@ pub struct Recorder {
     wake: (Mutex<bool>, Condvar),
     quit: AtomicBool,
     pressed: Mutex<Option<Instant>>,
+    voice: voice::Voice,
 }
 
 /// A recording that can be saved: its buffer, its name, and whether that name is a window's.
@@ -236,8 +261,9 @@ impl Session {
         (self.buffer.clone(), self.plan.name.clone(), self.plan.exe.is_some())
     }
 
-    fn start(plan: Plan, seconds: u32) -> Self {
-        let buffer = Arc::new(Mutex::new(Buffer::new(video::now(), i64::from(plan.params.fps), i64::from(seconds))));
+    /// `dir` is where the recording is kept while it waits to be clipped.
+    fn start(plan: Plan, seconds: u32, dir: &std::path::Path) -> Self {
+        let buffer = Arc::new(Mutex::new(Buffer::new(video::now(), i64::from(plan.params.fps), i64::from(seconds)).on_disk(dir)));
         let (output, stop, ended) = (Arc::<Output>::default(), Arc::<AtomicBool>::default(), Ended::default());
         let trouble: [Trouble; 2] = Default::default();
         let mut threads = vec![{
@@ -283,7 +309,7 @@ fn decide(s: &ClipSettings, current: Option<&Plan>) -> Want {
             Sound::App => Some(pid.map_or(audio::Source::Everything, audio::Source::App)),
             Sound::Everything => Some(audio::Source::Everything),
         };
-        Want::Record(Plan { params: Params { source, fps: s.fps, height: s.height, quality: s.quality * 1_000_000 }, sound, mic: s.mic.then(|| audio::Source::Microphone(s.mic_device.clone())), name, exe })
+        Want::Record(Plan { params: Params { source, fps: s.fps, height: s.height, aspect: s.aspect, quality: s.quality * 1_000_000 }, sound, mic: s.mic.then(|| audio::Source::Microphone(s.mic_device.clone())), name, exe })
     };
     if s.mode == Mode::Screen {
         let screens = apps::screens();
@@ -362,7 +388,7 @@ fn supervise(core: &Arc<Core>) {
                 (status.name, status.exe) = (Some(p.name.clone()), p.exe.clone());
                 let mut slot = lock(&r.session);
                 if slot.is_none() && Instant::now() >= retry {
-                    *slot = Some(Session::start(p, s.longest()));
+                    *slot = Some(Session::start(p, s.longest(), &recording_dir(core)));
                 }
                 if let Some(x) = slot.as_ref() {
                     let held = {
@@ -385,6 +411,7 @@ fn supervise(core: &Arc<Core>) {
                 status.message = problem.clone();
             }
         }
+        status.voice = voice::keep(core, &s, status.state == "clipping");
         let wait = Duration::from_millis(if status.state == "starting" { 250 } else { 1500 });
         if std::mem::replace(&mut *lock(&r.status), status.clone()) != status {
             let _ = core.app.emit("recorder", &status);
@@ -398,6 +425,7 @@ fn supervise(core: &Arc<Core>) {
     if let Some(s) = last {
         s.finish();
     }
+    voice::shut_down(core);
 }
 
 fn sentence(text: &str) -> String {
@@ -432,11 +460,17 @@ pub fn in_a_game(core: &Core) -> bool {
     clipped || apps::game_in_front(&s.always, &s.never)
 }
 
-/// Seconds held and bytes used right now.
-pub fn held(core: &Core) -> (f64, usize) {
-    lock(&core.recorder.session).as_ref().map_or((0.0, 0), |s| {
+/// MEGAN's cache, emptied every time it starts, so nothing is left behind after a crash.
+fn recording_dir(core: &Core) -> std::path::PathBuf {
+    core.cache.join("tmp").join("recording")
+}
+
+/// Seconds held, and the bytes they take in memory and on disk.
+pub fn held(core: &Core) -> (f64, usize, usize) {
+    lock(&core.recorder.session).as_ref().map_or((0.0, 0, 0), |s| {
         let b = lock(&s.buffer);
-        (b.held(), b.bytes())
+        let (memory, disk) = b.bytes();
+        (b.held(), memory, disk)
     })
 }
 

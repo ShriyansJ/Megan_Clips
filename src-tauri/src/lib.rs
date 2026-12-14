@@ -119,6 +119,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::clipping_choices,
             commands::clipping_preview,
             commands::save_clip,
+            commands::voice_learn,
             commands::trim_clip,
             commands::discord_plan,
             commands::export_for_discord,

@@ -1,6 +1,7 @@
 //! Captures one window or screen with Windows' own capture service, the one Game Bar uses. Nothing is injected into the game.
 use super::buffer::{Buffer, SECOND};
 use super::encoder::{Encoder, Format};
+use super::Aspect;
 use crate::state::lock;
 use anyhow::{bail, Context, Result};
 use std::mem::ManuallyDrop;
@@ -37,6 +38,7 @@ pub struct Params {
     pub fps: u32,
     /// How tall the clip is, whatever size the game runs at; 0 keeps the game's own size.
     pub height: u32,
+    pub aspect: Aspect,
     /// Bits per second for 1080p at 60 frames; other sizes scale from it.
     pub quality: u32,
 }
@@ -95,11 +97,38 @@ fn even(v: f64) -> u32 {
     ((v / 2.0).round() as u32 * 2).max(64)
 }
 
-/// The clip's size for a picture `w` × `h`: exactly `height` tall in the same shape, scaled down or up, or the picture's
-/// own size for 0. A game running below the screen's resolution still gives the size you chose, not a smaller clip.
-pub fn clip_size(w: f64, h: f64, height: u32) -> (u32, u32) {
-    let k = if height > 0 { f64::from(height) / h } else { 1.0 };
-    (even(w * k), even(h * k))
+/// The clip's size for a picture `w` × `h`: exactly `height` tall, or as tall as the picture for 0, scaled down or up.
+/// It's the picture's own shape, or 16:9 for every other choice. A game running below the screen's resolution still
+/// gives the size you chose, not a smaller clip.
+pub fn clip_size(w: f64, h: f64, height: u32, aspect: Aspect) -> (u32, u32) {
+    let tall = if height > 0 { f64::from(height) } else { h };
+    let wide = if aspect == Aspect::Game { w * tall / h } else { tall * 16.0 / 9.0 };
+    (even(wide), even(tall))
+}
+
+/// Where the picture `crop` goes in a clip `w` × `h`: the part of it that's used, and the rectangle it fills.
+pub(super) fn placement(crop: RECT, (w, h): (u32, u32), aspect: Aspect) -> (RECT, RECT) {
+    let (cw, ch, w, h) = (f64::from(crop.right - crop.left), f64::from(crop.bottom - crop.top), f64::from(w), f64::from(h));
+    let all = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
+    match aspect {
+        Aspect::Stretch => (crop, all),
+        Aspect::Crop => {
+            // The largest piece of the middle in the clip's shape.
+            let k = (cw / w).min(ch / h);
+            let (pw, ph) = ((w * k).round().min(cw), (h * k).round().min(ch));
+            let (x, y) = (crop.left + ((cw - pw) / 2.0) as i32, crop.top + ((ch - ph) / 2.0) as i32);
+            (RECT { left: x, top: y, right: x + pw as i32, bottom: y + ph as i32 }, all)
+        }
+        // A game's own shape fills the clip already, but while its window is being resized the old shape is
+        // letterboxed, so nothing is ever stretched.
+        Aspect::Fit | Aspect::Game => {
+            let k = (w / cw).min(h / ch);
+            let (iw, ih) = ((cw * k).round().min(w), (ch * k).round().min(h));
+            let (iw, ih) = (if w - iw < 4.0 { w } else { iw }, if h - ih < 4.0 { h } else { ih });
+            let (x, y) = (((w - iw) / 2.0) as i32 & !1, ((h - ih) / 2.0) as i32 & !1);
+            (crop, RECT { left: x, top: y, right: x + iw as i32, bottom: y + ih as i32 })
+        }
+    }
 }
 
 /// Turns captured pictures into the NV12 the encoder wants, scaled and in the right colours, without leaving the graphics card.
@@ -113,12 +142,13 @@ struct Converter {
     processor: Option<(ID3D11VideoProcessorEnumerator, ID3D11VideoProcessor, (u32, u32))>,
     readback: Option<ID3D11Texture2D>,
     size: (u32, u32),
+    aspect: Aspect,
 }
 
 impl Converter {
-    fn new(device: ID3D11Device, context: ID3D11DeviceContext, size: (u32, u32)) -> Result<Self> {
+    fn new(device: ID3D11Device, context: ID3D11DeviceContext, size: (u32, u32), aspect: Aspect) -> Result<Self> {
         let ring = (0..TEXTURES).map(|_| Ok((Self::texture(&device, size, false)?, None))).collect::<Result<_>>()?;
-        Ok(Self { video: device.cast()?, blit: context.cast()?, device, context, ring, at: 0, processor: None, readback: None, size })
+        Ok(Self { video: device.cast()?, blit: context.cast()?, device, context, ring, at: 0, processor: None, readback: None, size, aspect })
     }
 
     fn texture(device: &ID3D11Device, (w, h): (u32, u32), readable: bool) -> Result<ID3D11Texture2D> {
@@ -161,6 +191,9 @@ impl Converter {
                 self.blit.VideoProcessorSetStreamAutoProcessingMode(&p, 0, false); // no driver "enhancements"
                 self.blit.VideoProcessorSetStreamColorSpace1(&p, 0, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
                 self.blit.VideoProcessorSetOutputColorSpace1(&p, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
+                // What isn't covered by the picture: the black bars.
+                let black = D3D11_VIDEO_COLOR { Anonymous: D3D11_VIDEO_COLOR_0 { RGBA: D3D11_VIDEO_COLOR_RGBA { R: 0.0, G: 0.0, B: 0.0, A: 1.0 } } };
+                self.blit.VideoProcessorSetOutputBackgroundColor(&p, false, &black);
                 for (t, view) in &mut self.ring {
                     let desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC { ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D, ..Default::default() };
                     *view = None;
@@ -169,15 +202,10 @@ impl Converter {
                 self.processor = Some((list, p, (d.Width, d.Height)));
             }
             let (list, p, _) = self.processor.as_ref().unwrap();
-            // While a window is being resized the old shape is letterboxed, so nothing is ever stretched.
             let crop = RECT { right: crop.right.min(d.Width as i32), bottom: crop.bottom.min(d.Height as i32), ..crop };
-            let (cw, ch, w, h) = (f64::from(crop.right - crop.left), f64::from(crop.bottom - crop.top), f64::from(self.size.0), f64::from(self.size.1));
-            let k = (w / cw).min(h / ch);
-            let (iw, ih) = ((cw * k).round().min(w), (ch * k).round().min(h));
-            let (iw, ih) = (if w - iw < 4.0 { w } else { iw }, if h - ih < 4.0 { h } else { ih });
-            let (x, y) = (((w - iw) / 2.0) as i32 & !1, ((h - ih) / 2.0) as i32 & !1);
-            self.blit.VideoProcessorSetStreamSourceRect(p, 0, true, Some(&crop));
-            self.blit.VideoProcessorSetStreamDestRect(p, 0, true, Some(&RECT { left: x, top: y, right: x + iw as i32, bottom: y + ih as i32 }));
+            let (from, to) = placement(crop, self.size, self.aspect);
+            self.blit.VideoProcessorSetStreamSourceRect(p, 0, true, Some(&from));
+            self.blit.VideoProcessorSetStreamDestRect(p, 0, true, Some(&to));
 
             let mut view = None;
             let desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC { ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, ..Default::default() };
@@ -285,11 +313,11 @@ pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) 
         if w < 64.0 || h < 64.0 {
             bail!("this window is too small to record");
         }
-        let size = clip_size(w, h, p.height);
+        let size = clip_size(w, h, p.height, p.aspect);
         let format = Format { width: size.0, height: size.1, fps: p.fps, bitrate: bitrate(size.0, size.1, p.fps, p.quality) };
 
         let mut encoder = Encoder::new(&device, &format)?;
-        let mut converter = Converter::new(device, context, size)?;
+        let mut converter = Converter::new(device, context, size, p.aspect)?;
         *lock(&out.size) = Some((size.0, size.1, encoder.name.clone()));
         tracing::info!("clipping {:?} at {}x{} {} fps, {} kb/s, {}", p.source, size.0, size.1, p.fps, format.bitrate / 1000, encoder.name);
 
@@ -406,5 +434,74 @@ mod tests {
         assert_eq!(bitrate(1920, 1080, 60, 20_000_000), 20_000_000);
         let (half, large) = (bitrate(1920, 1080, 30, 20_000_000), bitrate(2560, 1440, 60, 20_000_000));
         assert!(half > 10_000_000 && half < 14_000_000 && large > 28_000_000 && large < 34_000_000);
+    }
+
+    /// Feeds the encoder a busy picture with no window or screen involved, and says how much memory the recording takes.
+    /// MEGAN_NOISE is how much of each picture changes at random, 0 to 255; MEGAN_FOR how many seconds.
+    #[test]
+    #[ignore = "needs a graphics card"]
+    fn busy_picture_memory() {
+        let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let (noise, seconds, quality) = (env("MEGAN_NOISE", 40) as u32, env("MEGAN_FOR", 30) as i64, env("MEGAN_QUALITY", 20) as u32 * 1_000_000);
+        let (w, h, fps) = (1920u32, 1080u32, 60u32);
+        unsafe {
+            let (mut device, mut context) = (None, None);
+            let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), flags, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context)).unwrap();
+            let (device, context) = (device.unwrap(), context.unwrap());
+            let _ = device.cast::<ID3D11Multithread>().unwrap().SetMultithreadProtected(true);
+            let format = Format { width: w, height: h, fps, bitrate: bitrate(w, h, fps, quality) };
+            let mut encoder = Encoder::new(&device, &format).unwrap();
+            let texture = Converter::texture(&device, (w, h), false).unwrap();
+            // A detailed scene twice as wide as the picture, panned across like a camera, with grain on top.
+            let (sw, mut seed) = (w as usize * 2, 0x9E37_79B9u32);
+            let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; seed };
+            let scene: Vec<u8> = (0..sw * h as usize).map(|i| { let (x, y) = (i % sw, i / sw); ((x * 7 ^ y * 13) as u32 % 200 + rnd() % 56) as u8 }).collect();
+            let mut picture = vec![128u8; w as usize * h as usize * 3 / 2];
+            let dir = std::env::temp_dir().join(format!("megan-busy-{}", std::process::id()));
+            let buffer = Mutex::new(Buffer::new(now(), i64::from(fps), env("MEGAN_KEEP", 120) as i64).on_disk(&dir));
+            let start = lock(&buffer).start;
+            let mut n = 0i64;
+            while n < seconds * i64::from(fps) {
+                let pan = (n as usize * 9) % (sw - w as usize);
+                for y in 0..h as usize {
+                    let row = &mut picture[y * w as usize..(y + 1) * w as usize];
+                    row.copy_from_slice(&scene[y * sw + pan..y * sw + pan + w as usize]);
+                    if noise > 0 {
+                        for p in row.iter_mut() { *p = p.wrapping_add((rnd() % (noise + 1)) as u8); }
+                    }
+                }
+                context.UpdateSubresource(&texture, 0, None, picture.as_ptr() as _, w, 0);
+                let gave_up = now() + SECOND / 4;
+                loop {
+                    encoder.pump(|hd| lock(&buffer).header = hd, |f| lock(&buffer).push_frame(f)).unwrap();
+                    if encoder.ready() || now() > gave_up { break; }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                if encoder.ready() {
+                    encoder.push(&texture, n).unwrap();
+                }
+                n += 1;
+                if n % (i64::from(fps) * 10) == 0 {
+                    let buffer = lock(&buffer);
+                    let ((memory, disk), files) = (buffer.bytes(), std::fs::read_dir(&dir).map_or(0, |d| d.count()));
+                    let all = memory + disk;
+                    println!("{:>3} s: holding {:.1} s, {:.1} MB, {:.1} Mb/s; {:.1} MB in memory, {files} files", n / i64::from(fps), buffer.held(), all as f64 / 1048576.0, all as f64 * 8.0 / 1e6 / buffer.held(), memory as f64 / 1048576.0);
+                }
+                let wait = start + n * SECOND / i64::from(fps) - now();
+                if wait > 0 { std::thread::sleep(Duration::from_nanos(wait as u64 * 100)); }
+            }
+            drop(encoder);
+            if let Ok(out) = std::env::var("MEGAN_OUT") {
+                let clip = lock(&buffer).take(seconds).unwrap();
+                let tools = crate::media::find_tools(None).unwrap();
+                clip.save(&tools, &dir.join("scratch"), std::path::Path::new(&out), "Test", false, chrono::Utc::now()).unwrap();
+                println!("saved {:.1} s, {} KB", clip.seconds(), std::fs::metadata(&out).unwrap().len() / 1024);
+            }
+            drop(buffer);
+            let left: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).filter(|e| e.path().is_file()).collect();
+            println!("files left after the recording ends: {}", left.len());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

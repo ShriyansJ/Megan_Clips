@@ -23,16 +23,22 @@ export type Settings = {
 };
 export type ClipSettings = {
   on: boolean; mode: "game" | "app" | "screen"; app: string | null; appTitle: string | null; screen: string | null; binds: Bind[];
-  fps: number; height: number; quality: number; /** Mbps for 1080p60 after saving; 0 keeps clips as recorded. */ compress: number; sound: "everything" | "app" | "none"; mic: boolean; /** Windows' id for the microphone; null for its default. */ micDevice: string | null; /** Percent. */ micVolume: number; chime: boolean; notice: boolean; keepRunning: boolean;
+  fps: number; height: number; /** The shape of saved clips: the game's own, or 16:9 by stretching, black bars or cropping. */ aspect: Aspect; quality: number; /** Mbps for 1080p60 after saving; 0 keeps clips as recorded. */ compress: number; sound: "everything" | "app" | "none"; mic: boolean; /** Windows' id for the microphone; null for its default. */ micDevice: string | null; /** Percent. */ micVolume: number; chime: boolean; notice: boolean; /** Saying "Megan, clip that" saves the last 30 seconds, if it's your voice. */ voice: boolean; keepRunning: boolean;
   folder: string | null; always: string[]; never: string[];
 };
+export type Aspect = "game" | "stretch" | "fit" | "crop";
 /** A hotkey and how far back its clip goes. `keys` is empty when it isn't set. */
 export type Bind = { keys: string; seconds: number };
 export type ClipStatus = {
   state: "off" | "waiting" | "starting" | "clipping" | "problem"; name: string | null; exe: string | null; message: string | null; width: number; height: number;
-  encoder: string | null; /** Completely black for a while: usually exclusive fullscreen. */ black: boolean; soundTrouble: string | null; micTrouble: string | null; /** One for each hotkey. */ hotkeyTrouble: (string | null)[];
+  encoder: string | null; /** Completely black for a while: usually exclusive fullscreen. */ black: boolean; soundTrouble: string | null; micTrouble: string | null; /** One for each hotkey. */ hotkeyTrouble: (string | null)[]; voice: VoiceStatus;
 };
-export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; bytes: number };
+/** Clipping by voice. `waiting` means it knows your voice and listens once something is being clipped. */
+export type VoiceStatus = {
+  state: "off" | "downloading" | "learning" | "unlearned" | "listening" | "waiting" | "problem";
+  done: number; total: number; /** While learning. */ heard: number; of: number; message: string | null;
+};
+export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; /** In memory, then waiting on disk. */ bytes: number; disk: number };
 export type Mic = { id: string; name: string; default: boolean };
 export type ClipChoices = { apps: { title: string; exe: string; game: boolean }[]; screens: { id: string; width: number; height: number; primary: boolean }[]; mics: Mic[] };
 export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; error: string | null };

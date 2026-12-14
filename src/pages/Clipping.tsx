@@ -1,16 +1,18 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { call, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus, type Mic } from "../lib/api";
+import { call, type Aspect, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus, type Mic } from "../lib/api";
 import { bytes, clipLength as length } from "../lib/format";
 import { act, go, saveClipSettings as save, useStore } from "../lib/store";
-import { Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
+import { Bar, Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
 import { Name } from "../ui/Brand";
 import { ClipPage } from "./Clips";
 import { Group, Line } from "./Settings";
 
 /** Any length in between can be typed in. The same limits as the recorder. */
 const MIN_SECONDS = 5, MAX_SECONDS = 600;
+/** How far back a clip saved by voice goes. */
+const VOICE_SECONDS = 30;
 /** "45s", "1m 30s", "2m": short enough to edit. */
 const short = (s: number) => { const m = Math.floor(s / 60), r = s % 60; return m ? (r ? `${m}m ${r}s` : `${m}m`) : `${r}s`; };
 /** Reads "90", "90s", "1:30", "1m 30s", "1.5 min" or "2 minutes" as seconds. */
@@ -28,14 +30,15 @@ const exeName = (path: string) => path.split("\\").at(-1)!.replace(/\.exe$/i, ""
 const DEFAULT_BINDS: Bind[] = [{ keys: "Alt+F8", seconds: 15 }, { keys: "Alt+F9", seconds: 30 }, { keys: "Alt+F11", seconds: 60 }, { keys: "Alt+F12", seconds: 120 }];
 
 export const clippedName = (s: ClipStatus | null) => (s?.name && !s.exe ? "your screen" : s?.name ?? "it");
-export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.seconds));
+export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.seconds), c.voice ? VOICE_SECONDS : 0);
 /** Each length once, shortest first, with the hotkey that saves it. */
 const lengths = (c: ClipSettings) => [...new Map([...c.binds].sort((a, b) => a.seconds - b.seconds).map((b) => [b.seconds, b])).values()];
 
 /** The same sum the recorder uses, so the estimate is the real ceiling. */
 const perSecond = (c: ClipSettings, w: number, h: number, mbps = c.quality) => (mbps * 1e6 * ((w * h * c.fps) / (1920 * 1080 * 60)) ** 0.75) / 8;
 const size = (c: ClipSettings, s: ClipStatus | null) => (s?.width ? [s.width, s.height] : c.height ? [Math.round((c.height * 16) / 9), c.height] : [1920, 1080]);
-const memory = (c: ClipSettings, s: ClipStatus | null) => { const [w, h] = size(c, s); return perSecond(c, w, h) * longest(c); };
+/** What the longest hotkey keeps waiting in the cache: the picture, plus 48 kHz stereo for the sound and the microphone. */
+const kept = (c: ClipSettings, s: ClipStatus | null) => { const [w, h] = size(c, s); return (perSecond(c, w, h) + (c.sound !== "none" ? 192_000 : 0) + (c.mic ? 192_000 : 0)) * longest(c); };
 
 const KEYS: Record<string, string> = { Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backslash: "\\" };
 export const hotkeyLabel = (keys: string) => keys.split("+").map((k) => KEYS[k] ?? k.replace(/^(Key|Digit|Arrow)/, "").replace(/^Numpad/, "Num ")).join(" + ");
@@ -82,7 +85,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
     off: <>Turn it on and <Name /> keeps the last {length(most)} ready. When something good happens, press one of your hotkeys and the clip goes straight into your library.</>,
     waiting: clip.mode === "app" && !clip.app ? "Choose an app below." : "It starts by itself as soon as it's open, and uses nothing until then.",
     starting: "This takes a second.",
-    clipping: <span className="num">{status?.width} × {status?.height} at {clip.fps} fps. {info && info.held > 0 && <>{length(Math.min(Math.round(info.held), most))} of {length(most)} ready, using {bytes(info.bytes)} of memory.</>}</span>,
+    clipping: <span className="num">{status?.width} × {status?.height} at {clip.fps} fps. {info && info.held > 0 && <>{length(Math.min(Math.round(info.held), most))} of {length(most)} ready{info.disk >= info.bytes ? <>, {bytes(info.disk)} of it waiting on disk</> : <>, using {bytes(info.bytes)} of memory</>}.</>}</span>,
     problem: status?.message ?? "Trying again in a few seconds.",
   }[state];
   return (
@@ -300,7 +303,7 @@ export function ClipKeys() {
           <p className="mt-4 text-muted">Type any length from {length(MIN_SECONDS)} to {length(MAX_SECONDS)}, like 45, 1:30 or 2m. The hotkeys work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
         </Group>
         <Group title="Memory">
-          <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. That uses up to {bytes(memory(clip, status))} of memory while you play. A shorter longest length uses less.</p>
+          <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. It waits on disk in <Name />'s cache rather than in memory, taking up to {bytes(kept(clip, status))} while you play. A shorter longest length takes less.</p>
           {!usual && <button className="btn mt-4" onClick={() => void save({ binds: DEFAULT_BINDS })}><RotateCcw size={15} />Go back to the usual hotkeys</button>}
         </Group>
       </div>
@@ -364,6 +367,45 @@ function MicVolume({ value }: { value: number }) {
   );
 }
 
+/** Saying "Megan, clip that" saves the last 30 seconds, but only in the voice it learned. */
+function VoiceClipping({ clip }: { clip: ClipSettings }) {
+  const v = useStore((s) => s.clipping?.voice);
+  const said = "“Megan, clip that”";
+  const learn = () => void act("voice_learn");
+  const state = clip.voice ? v?.state ?? "waiting" : "off";
+  const status: Record<string, ReactNode> = {
+    downloading: <><span>Getting what it needs to recognise your voice, once.</span><span className="mt-2 block w-64"><Bar label="Voice model download" value={v ? v.done / (v.total || 1) : 0} /></span><span className="num mt-1.5 block text-xs text-faint">{bytes(v?.done ?? 0)} of {bytes(v?.total ?? 0)}</span></>,
+    learning: <>Say {said} out loud, the way you would in a game, so it learns your voice. <span className="num font-medium text-text">Heard {v?.heard ?? 0} of {v?.of ?? 3}.</span></>,
+    unlearned: <>It needs to learn your voice first.</>,
+    listening: <>Listening. Say {said} and the last {length(VOICE_SECONDS)} are saved, your words included.</>,
+    waiting: clip.on ? <>It listens while a game or app is being clipped.</> : <>It listens once clipping is on and a game or app is being clipped.</>,
+    problem: <span className="text-warn">{v?.message}</span>,
+  };
+  const trouble = v?.message && state !== "problem" ? <span className="mt-1 block text-warn">{v.message}</span> : null;
+  return (
+    <>
+      <Line label="Clip with my voice" words="voice speech say speak megan hands-free talk"
+        hint={<>Say {said} and the last {length(VOICE_SECONDS)} are saved, ending as you say it. Only your voice works: it learns how you sound first, and nothing you say leaves this PC.{!clip.mic && " Turn on My microphone to hear your words in the clip."}</>}>
+        <Switch label="Clip with my voice" on={clip.voice} onChange={(voice) => void save({ voice })} />
+      </Line>
+      {clip.voice && (
+        <Line label="Voice" hint={<>{status[state]}{trouble}</>} words="voice learn teach">
+          {state === "problem" || state === "unlearned" ? <button className="btn" onClick={learn}>{state === "problem" ? "Try again" : "Learn my voice"}</button>
+            : state === "listening" || state === "waiting" ? <button className="btn" onClick={learn}>Learn my voice again</button> : null}
+        </Line>
+      )}
+    </>
+  );
+}
+
+/** The shape of saved clips, in the order the menu lists them. */
+const ASPECTS: Record<Aspect, { label: string; hint: string }> = {
+  stretch: { label: "Stretch to fit 16:9", hint: "Every clip is 16:9. A game in another shape, like 4:3 or ultrawide, is stretched or squashed to fill it, with nothing cut off." },
+  fit: { label: "Fit 16:9 with black bars", hint: "Every clip is 16:9. A game in another shape keeps its shape, with black bars at the sides or top and bottom." },
+  game: { label: "Game aspect ratio", hint: "Clips are the shape the game runs in, so a 4:3 or ultrawide game gives a 4:3 or ultrawide clip." },
+  crop: { label: "Crop to 16:9", hint: "Every clip is 16:9, filled by the middle of the picture. A game in another shape loses its edges: the top and bottom of 4:3, the sides of ultrawide." },
+};
+
 export function ClipSettingsPage() {
   const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
   const [info, load] = useClippingInfo();
@@ -380,8 +422,11 @@ export function ClipSettingsPage() {
             : `Clips are kept exactly as recorded, about ${bytes(perSecond(clip, w, h) * 60)} a minute.`}>
             <Select label="Compress saved clips" value={clip.compress} options={[{ value: 0, label: "Off" }, { value: 10, label: "A little" }, { value: 6, label: "Standard" }, { value: 4, label: "A lot" }]} onChange={(compress) => void save({ compress })} className="w-36" />
           </Line>
-          <Line label="Recording quality" hint={`How much detail is captured before compressing. Uses up to ${bytes(memory(clip, status))} of memory for your longest hotkey.`}><Select label="Recording quality" value={clip.quality} options={[{ value: 10, label: "Lower" }, { value: 20, label: "Standard" }, { value: 40, label: "High" }]} onChange={(quality) => void save({ quality })} className="w-36" /></Line>
-          <Line label="Size" hint={clip.height ? "Clips are always this size, even if the game runs at a lower resolution." : "Clips are the size the game runs at."}><Select label="Size" value={clip.height} options={[{ value: 0, label: "Same as the game" }, { value: 1440, label: "1440p" }, { value: 1080, label: "1080p" }, { value: 720, label: "720p" }]} onChange={(height) => void save({ height })} className="w-44" /></Line>
+          <Line label="Recording quality" hint={`How much detail is captured before compressing. Takes up to ${bytes(kept(clip, status))} of disk space for your longest hotkey while you play.`}><Select label="Recording quality" value={clip.quality} options={[{ value: 10, label: "Lower" }, { value: 20, label: "Standard" }, { value: 40, label: "High" }]} onChange={(quality) => void save({ quality })} className="w-36" /></Line>
+          <Line label="Size" hint={clip.height ? "Clips are always this tall, even if the game runs at a lower resolution." : clip.aspect === "game" ? "Clips are the size the game runs at." : "Clips are as tall as the game runs at."}><Select label="Size" value={clip.height} options={[{ value: 0, label: "Same as the game" }, { value: 1440, label: "1440p" }, { value: 1080, label: "1080p" }, { value: 720, label: "720p" }]} onChange={(height) => void save({ height })} className="w-44" /></Line>
+          <Line label="Aspect ratio" hint={ASPECTS[clip.aspect].hint} words="shape widescreen 16:9 4:3 ultrawide stretched black bars letterbox crop">
+            <Select label="Aspect ratio" value={clip.aspect} options={(Object.keys(ASPECTS) as Aspect[]).map((value) => ({ value, label: ASPECTS[value].label }))} onChange={(aspect) => void save({ aspect })} className="w-52" />
+          </Line>
           <Line label="Frame rate"><Select label="Frame rate" value={clip.fps} options={[30, 60, 120].map((value) => ({ value, label: `${value} fps` }))} onChange={(fps) => void save({ fps })} className="w-24" /></Line>
           <Line label="Save to" hint={<span className="selectable break-all">{info?.folder}</span>}><button className="btn" onClick={() => void pickFolder()}>Choose folder…</button></Line>
         </Group>
@@ -391,6 +436,9 @@ export function ClipSettingsPage() {
           {clip.mic && <MicPicker chosen={clip.micDevice} />}
           {clip.mic && <MicVolume value={clip.micVolume} />}
           <Line label="Sound when a clip is saved" hint="Only you hear it. It's never in the clip."><Switch label="Sound when a clip is saved" on={clip.chime} onChange={(chime) => void save({ chime })} /></Line>
+        </Group>
+        <Group title="Voice">
+          <VoiceClipping clip={clip} />
         </Group>
         <Group title="Notice">
           <Line label="Show a notice when a clip is saved" hint="A small card in the top corner of the screen you're playing on, for a couple of seconds. It never takes the mouse or keyboard from your game, and isn't in your clips."><Switch label="Show a notice when a clip is saved" on={clip.notice} onChange={(notice) => void save({ notice })} /></Line>

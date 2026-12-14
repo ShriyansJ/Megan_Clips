@@ -205,6 +205,11 @@ pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<(
         if new.clip.on && (!old.clip.on || new.clip.folder != old.clip.folder) {
             recorder::ensure_folder(core)?;
         }
+        if new.clip.voice && !old.clip.voice && !recorder::voice_learned(core) {
+            recorder::learn_voice(core);
+        } else if old.clip.voice && !new.clip.voice {
+            recorder::voice_off(core);
+        }
         if (new.clip.on, &new.clip.binds) != (old.clip.on, &old.clip.binds) {
             recorder::apply_hotkey(core);
             tray::set_menu(core);
@@ -226,13 +231,15 @@ pub struct ClippingInfo {
     folder: PathBuf,
     starts_with_windows: bool,
     held: f64,
+    /// In memory, then in MEGAN's cache.
     bytes: usize,
+    disk: usize,
 }
 
 #[tauri::command(async)]
 pub fn clipping_info(core: Ctx) -> Reply<ClippingInfo> {
-    let (held, bytes) = recorder::held(&core);
-    Ok(ClippingInfo { status: recorder::status(&core), folder: recorder::folder(&core), starts_with_windows: tray::starts_with_windows(), held, bytes })
+    let (held, bytes, disk) = recorder::held(&core);
+    Ok(ClippingInfo { status: recorder::status(&core), folder: recorder::folder(&core), starts_with_windows: tray::starts_with_windows(), held, bytes, disk })
 }
 
 #[tauri::command(async)]
@@ -256,6 +263,12 @@ pub fn trim_clip(core: Ctx, id: i64, start: f64, end: f64) -> Reply<String> {
 pub fn save_clip(core: Ctx, seconds: Option<u32>) {
     let seconds = seconds.unwrap_or_else(|| core.settings().clip.longest());
     recorder::save_in_background(&core, seconds.clamp(1, recorder::MAX_SECONDS));
+}
+
+/// Hears you say the phrase a few times to learn your voice, again if it already knows it.
+#[tauri::command(async)]
+pub fn voice_learn(core: Ctx) {
+    recorder::learn_voice(&core);
 }
 
 #[tauri::command(async)]

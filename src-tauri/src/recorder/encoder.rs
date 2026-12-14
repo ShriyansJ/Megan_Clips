@@ -182,7 +182,7 @@ impl Encoder {
             buffer.Lock(&mut data, None, Some(&mut len))?;
             let bytes = std::slice::from_raw_parts(data, len as usize).to_vec();
             buffer.Unlock()?;
-            Ok(Some(Frame { n, key, data: bytes }))
+            Ok(Some(Frame { n, key, data: bytes.into() }))
         }
     }
 }

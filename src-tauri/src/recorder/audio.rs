@@ -75,7 +75,7 @@ pub fn run(source: Source, track: usize, buffer: &Mutex<Buffer>, trouble: &Mutex
 }
 
 /// The client to record from, and a note to show if it isn't quite what was asked for.
-fn client(source: &Source) -> Result<(AudioClient, Option<String>)> {
+pub(super) fn client(source: &Source) -> Result<(AudioClient, Option<String>)> {
     let fail = |e: wasapi::WasapiError| anyhow!("{e}");
     let default_mic = || AudioClient::new_default_device_client(Direction::Capture).map_err(fail);
     match source {

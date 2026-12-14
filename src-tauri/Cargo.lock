@@ -2665,6 +2665,7 @@ dependencies = [
  "walkdir",
  "wasapi",
  "windows",
+ "windows-collections",
  "windows-registry",
 ]
 

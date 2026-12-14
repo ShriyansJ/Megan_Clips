@@ -37,7 +37,11 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    A small "Clip saved" notice appears, and the clip lands in `Videos\MEGAN Clips` and in **Saved Clips**. Clips are
    compressed automatically so they take about a third of the space.
 7. **Change how it records.** **Hotkeys** lets you pick any key and type any length (5 seconds to 10 minutes).
-   **Clip Settings** has quality, frame rate, sound, which microphone to use and how loud, compression and where clips go.
+   **Clip Settings** has quality, size, aspect ratio (the game's own, or 16:9 by stretching, black bars or cropping),
+   frame rate, sound, which microphone to use and how loud, compression and where clips go.
+   **Clip with my voice** (under Voice, on from the start) saves the last 30 seconds when you say "Megan, clip that".
+   You say it three times first so it learns your voice, and after that nobody else's voice will save a clip. It uses
+   Windows' own English speech recognition and a 26 MB voice model downloaded once, and everything stays on your PC.
 8. **Trim a clip.** Open it, press **T** (or the scissors), drag the two ends on the strip under the video, and click
    **Save trimmed copy**. The original stays as it was.
    **Post it on Discord.** Press **D** (or the paper plane), pick your upload limit, and MEGAN makes a copy that fits and
@@ -127,7 +131,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
 | Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
 | Queue | `queue.rs` | Background jobs, stored in SQLite so they survive closing the app or a crash. |
-| Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer in memory. |
+| Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer written to files in the cache, so it costs almost no memory. |
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |

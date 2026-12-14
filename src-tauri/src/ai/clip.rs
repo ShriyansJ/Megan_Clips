@@ -78,7 +78,7 @@ impl Clip {
 /// ONNX Runtime allows one environment per process, ever: making another, even after the first is dropped, fails with
 /// "only one environment is allowed per process". The model is unloaded when idle and loaded again later, so the
 /// environment is made once and kept.
-fn environment() -> Result<Environment> {
+pub(crate) fn environment() -> Result<Environment> {
     static ENV: std::sync::Mutex<Option<Environment>> = std::sync::Mutex::new(None);
     let mut env = ENV.lock().unwrap_or_else(|p| p.into_inner());
     if env.is_none() {

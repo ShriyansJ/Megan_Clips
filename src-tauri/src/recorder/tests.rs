@@ -62,7 +62,8 @@ fn real_compress() {
     println!("{} KB -> {} KB in {:?}", size(&src), size(&dest), t.elapsed());
 }
 
-/// Records a real window: MEGAN_WINDOW is part of its title, MEGAN_OUT the mp4 to write.
+/// Records a real window: MEGAN_WINDOW is part of its title, MEGAN_OUT the mp4 to write, MEGAN_ASPECT the shape
+/// (stretch, fit or crop; the game's own if not set).
 #[test]
 #[ignore = "needs a window to record"]
 fn real_window() {
@@ -71,17 +72,23 @@ fn real_window() {
     let app = apps::windows(&[], &[]).into_iter().find(|a| a.title.contains(&title)).expect("window not found");
     println!("{app:?}");
     let sound = if env("MEGAN_ALL", 0) == 1 { audio::Source::Everything } else { audio::Source::App(app.pid) };
+    let aspect = match std::env::var("MEGAN_ASPECT").as_deref() {
+        Ok("stretch") => super::Aspect::Stretch,
+        Ok("fit") => super::Aspect::Fit,
+        Ok("crop") => super::Aspect::Crop,
+        _ => super::Aspect::Game,
+    };
     let source = if env("MEGAN_SCREEN", 0) == 1 { video::Source::Screen(apps::screens()[0].handle) } else { video::Source::Window(app.hwnd) };
-    let params = Params { source, fps: env("MEGAN_FPS", 60) as u32, height: env("MEGAN_HEIGHT", 0) as u32, quality: 20_000_000 };
-    let s = Session::start(Plan { params, sound: Some(sound), mic: None, name: app.title, exe: Some(app.exe) }, env("MEGAN_KEEP", 5) as u32);
+    let params = Params { source, fps: env("MEGAN_FPS", 60) as u32, height: env("MEGAN_HEIGHT", 0) as u32, aspect, quality: 20_000_000 };
+    let s = Session::start(Plan { params, sound: Some(sound), mic: None, name: app.title, exe: Some(app.exe) }, env("MEGAN_KEEP", 5) as u32, &std::env::temp_dir().join("megan-real-window-recording"));
     let t = Instant::now();
     while t.elapsed().as_secs() < env("MEGAN_FOR", 9) && lock(&s.ended).is_none() {
         std::thread::sleep(Duration::from_millis(100));
     }
     println!("ended {:?}, size {:?}, sound {:?}", lock(&s.ended), lock(&s.output.size), lock(&s.trouble[0]));
     let clip = {
-        let b = lock(&s.buffer);
-        println!("held {:.2} s, {} KB", b.held(), b.bytes() / 1024);
+        let mut b = lock(&s.buffer);
+        println!("held {:.2} s, {:?} bytes in memory and on disk", b.held(), b.bytes());
         b.take(env("MEGAN_KEEP", 5) as i64).expect("nothing recorded")
     };
     let (tools, t) = (crate::media::find_tools(None).unwrap(), Instant::now());
@@ -111,7 +118,7 @@ fn real_mic() {
         let start = Instant::now();
         let mut n = 0;
         while start.elapsed().as_secs() < env("MEGAN_FOR", 8) {
-            lock(&buffer).push_frame(buffer::Frame { n, key: n % 60 == 0, data: vec![0; 4] });
+            lock(&buffer).push_frame(buffer::Frame { n, key: n % 60 == 0, data: vec![0; 4].into() });
             n += 1;
             std::thread::sleep(Duration::from_micros(16_667));
         }
@@ -120,7 +127,7 @@ fn real_mic() {
     println!("trouble: {:?}", lock(&trouble));
     let clip = lock(&buffer).take(30).expect("nothing recorded");
     // Just the sound, mixed as a clip's is, as a WAV file.
-    let (wav, samples) = (std::env::var("MEGAN_OUT").unwrap(), clip.mix());
+    let (wav, samples) = (std::env::var("MEGAN_OUT").unwrap(), clip.mix().unwrap());
     let mut out = Vec::with_capacity(44 + samples.len() * 2);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + samples.len() as u32 * 2).to_le_bytes());
@@ -163,10 +170,37 @@ fn problems_are_explained() {
 
 #[test]
 fn clips_are_the_size_you_chose_whatever_the_game_runs_at() {
+    use super::Aspect::*;
     use video::clip_size;
-    assert_eq!(clip_size(2560.0, 1440.0, 1080), (1920, 1080)); // bigger: scaled down
-    assert_eq!(clip_size(1280.0, 720.0, 1080), (1920, 1080)); // smaller: scaled up, not left small
-    assert_eq!(clip_size(1536.0, 864.0, 720), (1280, 720));
-    assert_eq!(clip_size(1280.0, 960.0, 1080), (1440, 1080)); // 4:3 keeps its shape
-    assert_eq!(clip_size(1366.0, 768.0, 0), (1366, 768)); // "Same as the game"
+    assert_eq!(clip_size(2560.0, 1440.0, 1080, Game), (1920, 1080)); // bigger: scaled down
+    assert_eq!(clip_size(1280.0, 720.0, 1080, Game), (1920, 1080)); // smaller: scaled up, not left small
+    assert_eq!(clip_size(1536.0, 864.0, 720, Game), (1280, 720));
+    assert_eq!(clip_size(1280.0, 960.0, 1080, Game), (1440, 1080)); // 4:3 keeps its shape
+    assert_eq!(clip_size(1366.0, 768.0, 0, Game), (1366, 768)); // "Same as the game"
+    for aspect in [Stretch, Fit, Crop] {
+        assert_eq!(clip_size(1440.0, 1080.0, 0, aspect), (1920, 1080)); // 4:3 made 16:9, as tall as the game
+        assert_eq!(clip_size(3440.0, 1440.0, 1080, aspect), (1920, 1080)); // ultrawide
+        assert_eq!(clip_size(1280.0, 1024.0, 720, aspect), (1280, 720));
+    }
+}
+
+#[test]
+fn each_shape_places_the_picture_its_own_way() {
+    use super::Aspect::*;
+    use windows::Win32::Foundation::RECT;
+    let rect = |left, top, right, bottom| RECT { left, top, right, bottom };
+    let four_three = rect(0, 0, 1440, 1080);
+    let ultrawide = rect(0, 0, 3440, 1440);
+    let clip = (1920, 1080);
+    let all = rect(0, 0, 1920, 1080);
+    // Stretch: all of the picture, all of the clip.
+    assert_eq!(video::placement(four_three, clip, Stretch), (four_three, all));
+    // Fit: all of the picture, with bars at the sides or top and bottom.
+    assert_eq!(video::placement(four_three, clip, Fit), (four_three, rect(240, 0, 1680, 1080)));
+    assert_eq!(video::placement(ultrawide, clip, Fit), (ultrawide, rect(0, 138, 1920, 942)));
+    // Crop: the middle of the picture, all of the clip.
+    assert_eq!(video::placement(four_three, clip, Crop), (rect(0, 135, 1440, 945), all));
+    assert_eq!(video::placement(ultrawide, clip, Crop), (rect(440, 0, 3000, 1440), all));
+    // A window's border is left out first.
+    assert_eq!(video::placement(rect(8, 31, 1448, 1111), clip, Crop), (rect(8, 166, 1448, 976), all));
 }
