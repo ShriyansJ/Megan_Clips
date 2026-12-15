@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "MEGAN",
-  "version": "1.2.14",
+  "version": "1.2.15",
   "identifier": "app.megan.library",
   "build": {
     "beforeDevCommand": "npm run dev",
