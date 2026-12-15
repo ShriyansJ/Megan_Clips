@@ -1,6 +1,7 @@
 // Builds a release that existing copies of MEGAN can update to.
 //
-//   npm run release -- notes.md
+//   npm run release              (notes from this version's entry in CHANGELOG.md)
+//   npm run release -- notes.md  (notes from a file instead)
 //
 // Signs the installer with your updater key (MEGAN_UPDATER_KEY, or ~/.tauri/megan-updater.key) and writes
 // latest.json beside it. Upload both to a GitHub release tagged v<version>: every MEGAN checks
@@ -25,7 +26,13 @@ if (!existsSync(key)) {
   console.error(`No updater key at ${key}. Without it, copies of ${name} already installed can't update to this build.`);
   process.exit(1);
 }
-const notes = process.argv[2] ? readFileSync(process.argv[2], "utf8").trim() : "";
+// The app shows CHANGELOG.md after it updates, so every version needs its entry there.
+const entry = readFileSync("CHANGELOG.md", "utf8").split(/^## /m).find((s) => s.split(/[\s·]/)[0] === version);
+if (!entry) {
+  console.error(`CHANGELOG.md has no notes for ${version}. Add them under "## ${version} · <date>", newest first.`);
+  process.exit(1);
+}
+const notes = process.argv[2] ? readFileSync(process.argv[2], "utf8").trim() : entry.slice(entry.indexOf("\n")).trim();
 
 execSync(`npx tauri build --config "{\\"bundle\\":{\\"createUpdaterArtifacts\\":true}}"`, {
   stdio: "inherit",

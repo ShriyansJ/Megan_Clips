@@ -20,6 +20,7 @@ import { DEFAULT_NAME } from "./ui/Brand";
 import { Shell, Toasts, WindowControls } from "./ui/Shell";
 import { CopiesDialog, CopiesReport } from "./ui/Copies";
 import { DiscordDialog } from "./ui/Discord";
+import { WhatsNew } from "./ui/WhatsNew";
 import { Viewer } from "./ui/Viewer";
 import { Screensaver } from "./ui/Screensaver";
 import { RecycleDialog } from "./ui/Recycle";
@@ -87,6 +88,7 @@ export function App() {
     <CopiesReport />
     <RecycleDialog />
     <RenameDialog />
+    <WhatsNew />
     <Toasts />
     <Screensaver />
   </>;

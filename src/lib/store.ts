@@ -94,7 +94,7 @@ async function patch(ids: number[]) {
   });
 }
 
-const refreshInfo = async () => set({ info: await call<AppInfo>("app_info") });
+export const refreshInfo = async () => set({ info: await call<AppInfo>("app_info") });
 const refreshQueue = async () => {
   const [queue, copies] = await Promise.all([call<QueueInfo>("queue_info"), call<CopyBatch | null>("copies_status")]);
   set((s) => ({ queue, copies, queueTick: s.queueTick + 1 }));

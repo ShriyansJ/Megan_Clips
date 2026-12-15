@@ -1,11 +1,12 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { Cpu, FolderOpen, FolderPlus, FolderSync, Images, Palette, Search as SearchIcon, SlidersHorizontal, Sparkles, Trash2, X, type LucideIcon } from "lucide-react";
+import { Cpu, FolderOpen, FolderPlus, FolderSync, Images, Palette, Plus, Search as SearchIcon, SlidersHorizontal, Sparkles, Trash2, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import type { Folder } from "../lib/api";
+import type { DiscordChannel, Folder } from "../lib/api";
 import { ago } from "../lib/format";
 import { act, go, saveSettings, setPrefs, useStore, type SettingsTab } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
+import { AddChannelDialog } from "../ui/Discord";
 import { IntroPicker, IntroThumb } from "../ui/IntroPicker";
 import { PhotosViewer } from "../ui/Photos";
 import { showScreensaver } from "../ui/Screensaver";
@@ -149,11 +150,22 @@ function DiscordGroup() {
     : d.state === "noDiscord" ? "Open Discord on this PC and it'll show on your profile while MEGAN clips."
     : d.state === "problem" ? `Discord said: ${d.message}. MEGAN keeps trying.`
     : "It shows on your profile while MEGAN is clipping a game, and goes when it stops.";
+  const channels = info.discordChannels, [adding, setAdding] = useState(false), [removing, setRemoving] = useState<DiscordChannel | null>(null);
   return (
     <Group title="Discord">
       <Line label="Show on my Discord profile" hint={hint} words="rich presence status activity playing">
         <Switch label="Show on my Discord profile" on={on} onChange={(discordPresence) => void saveSettings({ discordPresence })} />
       </Line>
+      <Line label="Channels to post in" hint={channels.length ? "Post on Discord (D) can post clips straight to these." : "Post clips straight to a channel on a server, without pasting them yourself. Add one with a webhook link from Discord."} words="webhook server post share upload">
+        <button className="btn" onClick={() => setAdding(true)}><Plus size={15} />Add channel</button>
+      </Line>
+      {channels.map((c) => (
+        <Line key={c.id} label={c.name} hint={`Copies up to ${c.limitMb} MB`} words="webhook channel">
+          <button className="btn btn-ghost" onClick={() => setRemoving(c)}><X size={15} />Remove</button>
+        </Line>
+      ))}
+      {adding && <AddChannelDialog onClose={() => setAdding(false)} />}
+      {removing && <Confirm title={`Remove ${removing.name}?`} body="MEGAN forgets its webhook link. Nothing already posted is touched, and the webhook stays in Discord until you delete it there." action="Remove" onYes={() => { void act("remove_discord_channel", { id: removing.id }, `Removed ${removing.name}`); setRemoving(null); }} onClose={() => setRemoving(null)} />}
     </Group>
   );
 }

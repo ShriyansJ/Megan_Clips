@@ -104,8 +104,8 @@ pub fn plan_for(core: &Core, id: i64, range: Option<(f64, f64)>, limit_mb: u32) 
 }
 
 fn check_limit(limit_mb: u32) -> Result<u32> {
-    if !LIMITS_MB.contains(&limit_mb) {
-        bail!("choose 10, 50 or 500 MB");
+    if !LIMITS_MB.contains(&limit_mb) && !crate::webhooks::LIMITS_MB.contains(&limit_mb) {
+        bail!("choose 10, 50, 100 or 500 MB");
     }
     Ok(limit_mb)
 }
@@ -128,6 +128,11 @@ pub fn folders(core: &Core) -> Vec<PathBuf> {
 
 /// Makes the copy, then puts it on the clipboard so Ctrl+V in Discord attaches it.
 pub fn export(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u32) -> Result<Exported> {
+    make(core, id, range, limit_mb, true)
+}
+
+/// Makes the copy, and puts it on the clipboard if asked.
+pub fn make(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u32, clipboard: bool) -> Result<Exported> {
     let limit_mb = check_limit(limit_mb)?;
     let (src, probe, (start, end)) = source(core, id, range)?;
     let tools = core.tools().context("FFmpeg is needed to make a copy for Discord, and wasn't found")?;
@@ -162,7 +167,7 @@ pub fn export(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u3
     }
     std::fs::rename(&part, &dest)?;
     tracing::info!("made a {} MB Discord copy of {} at {}x{} {} fps", made / 1_000_000, src.display(), plan.width, plan.height, plan.fps);
-    let copied = copy_to_clipboard(&dest).map_err(|e| tracing::warn!("couldn't put the copy on the clipboard: {e:#}")).is_ok();
+    let copied = clipboard && copy_to_clipboard(&dest).map_err(|e| tracing::warn!("couldn't put the copy on the clipboard: {e:#}")).is_ok();
     Ok(Exported { path: dest, bytes: made, width: plan.width, height: plan.height, fps: plan.fps, seconds: plan.seconds, copied })
 }
 

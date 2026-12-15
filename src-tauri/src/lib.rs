@@ -19,6 +19,8 @@ mod steam;
 mod tray;
 mod trim;
 mod updates;
+mod webhooks;
+mod whats_new;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,6 +71,7 @@ pub fn run() {
             recorder::start(&core);
             presence::start(&core);
             updates::start(&core);
+            whats_new::start(&core);
             let quiet = std::env::args().any(|a| a == tray::QUIET) && tray::stays(app.handle());
             if !quiet {
                 tray::show_window(app.handle());
@@ -128,6 +131,14 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::export_for_discord,
             commands::copy_discord_file,
             commands::show_discord_file,
+            commands::add_discord_channel,
+            commands::remove_discord_channel,
+            commands::set_discord_channel_limit,
+            commands::post_to_discord,
+            commands::open_discord_message,
+            commands::whats_new,
+            commands::release_notes,
+            commands::seen_whats_new,
             commands::set_start_with_windows,
             commands::detect_ffmpeg,
             commands::download_model,

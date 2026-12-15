@@ -1,9 +1,10 @@
-import { Download, LogOut, RefreshCw } from "lucide-react";
+import { Download, LogOut, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { call } from "../lib/api";
 import { act, checkAccount, saveSettings, signOut, toast, useStore } from "../lib/store";
 import { Dialog, Switch } from "../ui/bits";
 import { useName } from "../ui/Brand";
+import { Markdown, showReleaseNotes } from "../ui/WhatsNew";
 import { Field, Password, Problem, RecoveryCode } from "./Account";
 import { Extra, Group, Line } from "./Settings";
 
@@ -82,7 +83,10 @@ export function UpdatesGroup() {
       <Line label={`${app} ${info.version}`} hint={<span className={u.error && !busy && !u.available ? "text-warn" : ""}>{status}</span>}>
         {u.available ? <InstallButton /> : <button className="btn" disabled={busy} onClick={() => void act("check_for_update")}><RefreshCw size={15} className={u.checking ? "animate-spin" : ""} />Check for updates</button>}
       </Line>
-      {u.available?.notes && !busy && <Extra><div className="mb-3 max-h-40 overflow-y-auto rounded-lg border border-line bg-white/[0.03] p-3 text-muted whitespace-pre-line selectable">{u.available.notes.replace(/[#*`]/g, "").trim()}</div></Extra>}
+      {u.available?.notes && !busy && <Extra><div className="mb-3 max-h-40 overflow-y-auto rounded-lg border border-line bg-white/[0.03] p-3 selectable"><Markdown text={u.available.notes} /></div></Extra>}
+      <Line label="What's new" hint={`The notes for every version of ${app}. They also show by themselves after it updates.`} words="patch notes changelog release">
+        <button className="btn" onClick={showReleaseNotes}><Sparkles size={15} />See what's new</button>
+      </Line>
       <Line label="Check automatically" words="update" hint={`Asks GitHub when ${app} opens, and twice a day, whether there's a newer version. Nothing about you or your clips is sent.`}>
         <Switch label="Check automatically" on={info.settings.checkUpdates} onChange={(checkUpdates) => void saveSettings({ checkUpdates })} />
       </Line>

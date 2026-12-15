@@ -54,6 +54,10 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    **Save trimmed copy**. The original stays as it was.
    **Post it on Discord.** Press **D** (or the paper plane), pick your upload limit, and MEGAN makes a copy that fits and
    copies it for you: press **Ctrl+V** in Discord to attach it.
+   To skip the pasting, add a channel once under **Settings → General → Discord → Channels to post in** (or **Add a
+   channel** in the same window): paste a webhook link from the server's **Integrations → Webhooks**. Then choose
+   that channel in **Send to**, add a message if you like, and MEGAN posts the clip there itself. The webhook link
+   stays in MEGAN's database on your PC and is only ever sent to Discord.
    **Show it on your Discord profile.** Turn on **Settings → General → Show on my Discord profile**, and while MEGAN
    clips a game your profile shows which game, how long you've played and how many clips you've saved. MEGAN tells the
    Discord app on your PC through its local pipe; it never names apps such as your browser, and it goes from your
@@ -72,7 +76,8 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 10. **Stay up to date.** When you open MEGAN and a new version is out, it updates itself: it closes for a moment and opens
     again, with your library and settings as they were. It never does this while a game is open. A version that comes
     out while MEGAN is open shows in the sidebar; click **Update** or just open MEGAN next time. Settings → General →
-    Updates turns updating by itself off, checks by hand, or stops checking.
+    Updates turns updating by itself off, checks by hand, or stops checking. After an update, MEGAN shows what changed,
+    including every version you skipped; **See what's new** in the same place shows them all again.
 
 **Monthly Recap.** Under **Discover → Monthly Recap**, each month gets a page of your real clips: how many you made, your
 clip of the month, a calendar of the days you clipped, the games you played, the time of day you clip most and your best
@@ -117,7 +122,7 @@ Needs Node 20+, Rust (MSVC toolchain) and the Visual Studio C++ build tools.
 npm install
 npm run app          # run in development
 npm run package      # release build and installer
-npm run release -- notes.md   # the same, signed for updating, plus latest.json for the GitHub release
+npm run release               # the same, signed for updating, plus latest.json for the GitHub release
 npm run bump -- 1.2.11        # set a new version everywhere it's written
 npm test                      # interface tests
 cd src-tauri && cargo test
@@ -132,8 +137,10 @@ Their name is `productName` in `src-tauri/tauri.conf.json`.
 Set `MEGAN_DATA_DIR` to run against a throwaway library, and `MEGAN_LOG=debug` for detailed logs.
 
 **Releasing an update.** Raise the version with `npm run bump -- <version>`, which sets it in `tauri.conf.json`,
-`Cargo.toml`, `package.json`, both lockfiles and the download line above, then run `npm run release`. The release stops if
-any of them disagree. It needs the updater's private key, `~/.tauri/megan-updater.key` (or `MEGAN_UPDATER_KEY`): keep it
+`Cargo.toml`, `package.json`, both lockfiles and the download line above. Write what changed at the top of
+`CHANGELOG.md` under `## <version> · <date>`: MEGAN shows those notes after it updates (every version you skipped,
+newest first), and they become the release notes. Then run `npm run release`. The release stops if the versions
+disagree or the changelog has no entry for this one. It needs the updater's private key, `~/.tauri/megan-updater.key` (or `MEGAN_UPDATER_KEY`): keep it
 safe and private, because every installed copy only accepts updates signed with it, and a lost key means everyone has to
 download the next version by hand. Upload the installer and `latest.json` to a release tagged `v<version>`. To try an
 update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDATE_URL` at it.
@@ -153,7 +160,9 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |
+| Posting | `webhooks.rs` | Posts a Discord-sized copy to a channel through its webhook. Only Discord's own addresses are accepted, and the link never reaches the window. |
 | Discord | `presence.rs` | Rich Presence through the Discord app's local pipe, only while clipping and only when turned on. |
+| What's new | `whats_new.rs` | Shows the notes in `CHANGELOG.md` (built into the app) for every version since the one you last opened. |
 | Updates | `updates.rs` | Checks the latest GitHub release as MEGAN opens and installs it, only if it's signed with MEGAN's updater key. |
 | Database | `db.rs`, `schema*.sql` | SQLite in WAL mode, settings, backup and restore. An older library is copied to `backups/` before it is upgraded. |
 

@@ -16,6 +16,8 @@ pub struct AppInfo {
     scan: ScanState,
     update: updates::UpdateState,
     discord: crate::presence::PresenceState,
+    /// Where clips can be posted. Their webhook links stay in the backend.
+    discord_channels: Vec<crate::webhooks::Channel>,
 }
 
 #[tauri::command(async)]
@@ -33,6 +35,7 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
         scan: lock(&core.scan).clone(),
         update: updates::state(&core),
         discord: crate::presence::state(&core),
+        discord_channels: crate::webhooks::channels(&core),
     })
 }
 

@@ -53,7 +53,9 @@ export type AppInfo = {
   version: string; dataDir: string; cacheDir: string; folders: Folder[]; settings: Settings;
   ffmpeg: { ffmpeg: string; version: string } | null; model: ModelState; modelName: string; ocrError: string | null;
   scan: { running: boolean; found: number; error: string | null }; update: UpdateState; discord: DiscordState;
+  /** Channels clips can be posted to. Their webhook links never leave the backend. */ discordChannels: DiscordChannel[];
 };
+export type DiscordChannel = { id: string; name: string; limitMb: number };
 /** How showing on your Discord profile is going. */
 export type DiscordState =
   | { state: "off" } | { state: "idle" } | { state: "noDiscord" }

@@ -15,6 +15,36 @@ pub fn export_for_discord(core: Ctx, id: i64, start: Option<f64>, end: Option<f6
     Ok(crate::discord::export(&core, id, part(start, end), limit_mb)?)
 }
 
+#[tauri::command(async)]
+pub fn add_discord_channel(core: Ctx, link: String, name: String) -> Reply<crate::webhooks::Channel> {
+    Ok(crate::webhooks::add(&core, &link, &name)?)
+}
+
+#[tauri::command(async)]
+pub fn remove_discord_channel(core: Ctx, id: String) -> Reply {
+    Ok(crate::webhooks::remove(&core, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn set_discord_channel_limit(core: Ctx, id: String, limit_mb: u32) -> Reply {
+    Ok(crate::webhooks::set_limit(&core, &id, limit_mb)?)
+}
+
+#[tauri::command(async)]
+pub fn post_to_discord(core: Ctx, id: i64, start: Option<f64>, end: Option<f64>, channel: String, message: String) -> Reply<crate::webhooks::Posted> {
+    Ok(crate::webhooks::post(&core, id, part(start, end), &channel, &message)?)
+}
+
+/// Opens a message MEGAN posted, in Discord or the browser.
+#[tauri::command(async)]
+pub fn open_discord_message(core: Ctx, link: String) -> Reply {
+    if !crate::webhooks::is_message_link(&link) {
+        return Err(anyhow!("that isn't a link to a Discord message").into());
+    }
+    core.app.opener().open_url(link, None::<&str>)?;
+    Ok(())
+}
+
 /// Only for copies MEGAN made for Discord.
 fn discord_file(core: &Core, path: &Path) -> anyhow::Result<PathBuf> {
     let path = path.canonicalize().context("that copy is no longer there")?;
