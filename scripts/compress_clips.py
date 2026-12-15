@@ -3,7 +3,7 @@
 Never modifies or deletes originals. Safe to stop and re-run: finished clips are
 skipped, so it can also be used to pick up new recordings.
 
-    python compress_clips.py [source_dir] [output_dir]
+    python scripts/compress_clips.py [source_dir] [output_dir]
 """
 import csv
 import ctypes

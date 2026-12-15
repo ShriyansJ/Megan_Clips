@@ -106,16 +106,22 @@ npm install
 npm run app          # run in development
 npm run package      # release build and installer
 npm run release -- notes.md   # the same, signed for updating, plus latest.json for the GitHub release
+npm run bump -- 1.2.11        # set a new version everywhere it's written
+npm test                      # interface tests
 cd src-tauri && cargo test
 ```
+
+Every push and pull request runs the type check, both sets of tests and the build on GitHub
+(`.github/workflows/checks.yml`). It never builds an installer or signs anything.
 
 To change the installer and shortcut icon too, replace `assets/icon.png`, run `npx tauri icon assets/icon.png`, and rebuild.
 Their name is `productName` in `src-tauri/tauri.conf.json`.
 
 Set `MEGAN_DATA_DIR` to run against a throwaway library, and `MEGAN_LOG=debug` for detailed logs.
 
-**Releasing an update.** Raise `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, then
-run `npm run release`. It needs the updater's private key, `~/.tauri/megan-updater.key` (or `MEGAN_UPDATER_KEY`): keep it
+**Releasing an update.** Raise the version with `npm run bump -- <version>`, which sets it in `tauri.conf.json`,
+`Cargo.toml`, `package.json`, both lockfiles and the download line above, then run `npm run release`. The release stops if
+any of them disagree. It needs the updater's private key, `~/.tauri/megan-updater.key` (or `MEGAN_UPDATER_KEY`): keep it
 safe and private, because every installed copy only accepts updates signed with it, and a lost key means everyone has to
 download the next version by hand. Upload the installer and `latest.json` to a release tagged `v<version>`. To try an
 update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDATE_URL` at it.
@@ -125,7 +131,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | Part | Where | What it does |
 |---|---|---|
 | Interface | `src/` | React, Tailwind and Zustand. Lists are virtualised, so only visible clips are drawn. |
-| Commands | `src-tauri/src/commands.rs` | Everything the interface can ask for. Runs off the window's thread. |
+| Commands | `src-tauri/src/commands/` | Everything the interface can ask for, a file for each area. Runs off the window's thread. |
 | Library | `library.rs` | Scans folders, notices new, changed, moved and deleted files, and watches for recordings. |
 | Media | `media.rs` | FFmpeg: details, thumbnails, filmstrips, and playback copies for formats Windows can't play. |
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |

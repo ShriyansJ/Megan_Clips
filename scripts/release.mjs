@@ -9,10 +9,17 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { versions } from "./bump.mjs";
 
 const REPO = "ShriyansJ/Megan_Clips";
 const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const version = conf.version, name = conf.productName;
+const { found, shared } = versions();
+if (shared !== version) {
+  console.error("The version isn't the same everywhere:\n" + found.map((f) => `  ${f.version}  ${f.file}`).join("\n"));
+  console.error("\nSet it in all of them with: npm run bump -- <new version>");
+  process.exit(1);
+}
 const key = process.env.MEGAN_UPDATER_KEY ?? join(homedir(), ".tauri", "megan-updater.key");
 if (!existsSync(key)) {
   console.error(`No updater key at ${key}. Without it, copies of ${name} already installed can't update to this build.`);
