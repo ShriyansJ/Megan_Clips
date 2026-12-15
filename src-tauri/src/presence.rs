@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 
 /// MEGAN's application on Discord's developer site. Discord names the activity after it: "Playing MEGAN".
 const APP_ID: &str = "1582371815353876664";
-const PICTURE: &str = "https://raw.githubusercontent.com/ShriyansJ/Megan_Clips/main/src/assets/logo.png";
+/// Discord keeps its own copy of a picture for as long as its address stays the same, so the address carries the
+/// version: a new picture shows on profiles from the release that brings it.
+const PICTURE: &str = concat!("https://raw.githubusercontent.com/ShriyansJ/Megan_Clips/main/assets/discord.jpg?v=", env!("CARGO_PKG_VERSION"));
 const GET_MEGAN: &str = "https://github.com/ShriyansJ/Megan_Clips/releases/latest";
 /// How long to wait before trying Discord again, when it isn't open or something went wrong.
 const RETRY: Duration = Duration::from_secs(15);
@@ -352,6 +354,7 @@ mod tests {
         assert_eq!(body["args"]["activity"]["state"], "2 clips saved");
         assert_eq!(body["args"]["activity"]["timestamps"]["start"], 1_700_000_000);
         assert_eq!(body["args"]["pid"], std::process::id());
+        assert_eq!(body["args"]["activity"]["assets"]["large_image"], format!("https://raw.githubusercontent.com/ShriyansJ/Megan_Clips/main/assets/discord.jpg?v={}", env!("CARGO_PKG_VERSION")));
 
         let mut f = fake(&[(FRAME, json!({ "evt": "ERROR", "data": { "code": 4002, "message": "child \"activity\" fails" } }))]);
         assert_eq!(set_activity(&mut f, &a).unwrap_err().to_string(), "child \"activity\" fails");
