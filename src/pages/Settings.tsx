@@ -135,8 +135,26 @@ function General() {
         <Line label="Clip length, quality and size" hint="How many seconds a clip keeps, its resolution, frame rate and sound." words="seconds resolution fps 1080p 720p audio microphone"><button className="btn" onClick={() => go({ page: "clip-settings" })}>Clip Settings</button></Line>
         <Line label="Hotkeys" hint="The keys that save a clip." words="shortcut keyboard key"><button className="btn" onClick={() => go({ page: "clip-keys" })}>Hotkeys</button></Line>
       </Group>
+      <DiscordGroup />
       <UpdatesGroup />
     </>
+  );
+}
+
+/** What your Discord profile shows while MEGAN clips. */
+function DiscordGroup() {
+  const info = useStore((s) => s.info!), on = info.settings.discordPresence, d = info.discord;
+  const hint = !on ? "While MEGAN clips a game, your Discord profile shows which game, how long you've played and how many clips you've saved. Nothing else from MEGAN is shared."
+    : d.state === "shown" ? <>On your profile now: {d.details}, {d.text}. If your friends can't see it, turn on <i>Share your detected activities</i> in Discord's Activity Privacy settings.</>
+    : d.state === "noDiscord" ? "Open Discord on this PC and it'll show on your profile while MEGAN clips."
+    : d.state === "problem" ? `Discord said: ${d.message}. MEGAN keeps trying.`
+    : "It shows on your profile while MEGAN is clipping a game, and goes when it stops.";
+  return (
+    <Group title="Discord">
+      <Line label="Show on my Discord profile" hint={hint} words="rich presence status activity playing">
+        <Switch label="Show on my Discord profile" on={on} onChange={(discordPresence) => void saveSettings({ discordPresence })} />
+      </Line>
+    </Group>
   );
 }
 

@@ -126,6 +126,8 @@ pub struct Settings {
     pub auto_update: bool,
     /// Keep sorting the library and making smaller copies while a game is open, instead of waiting for it to close.
     pub work_while_playing: bool,
+    /// Show what's being clipped on your Discord profile.
+    pub discord_presence: bool,
     pub clip: crate::recorder::ClipSettings,
 }
 
@@ -148,6 +150,7 @@ impl Default for Settings {
             check_updates: true,
             auto_update: true,
             work_while_playing: false,
+            discord_presence: false,
             clip: Default::default(),
         }
     }

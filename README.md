@@ -54,6 +54,10 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    **Save trimmed copy**. The original stays as it was.
    **Post it on Discord.** Press **D** (or the paper plane), pick your upload limit, and MEGAN makes a copy that fits and
    copies it for you: press **Ctrl+V** in Discord to attach it.
+   **Show it on your Discord profile.** Turn on **Settings → General → Show on my Discord profile**, and while MEGAN
+   clips a game your profile shows which game, how long you've played and how many clips you've saved. MEGAN tells the
+   Discord app on your PC through its local pipe; it never names apps such as your browser, and it goes from your
+   profile when clipping stops.
    **Make clips smaller.** Right-click any clips (or select them all) and choose **Make smaller copies**, or use the button
    in **Storage Manager**. MEGAN makes smaller copies in `Videos\MEGAN Compressed` one at a time, pausing while you play,
    then tells you where the copies and the originals are. The originals are never touched: delete them yourself once
@@ -149,6 +153,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |
+| Discord | `presence.rs` | Rich Presence through the Discord app's local pipe, only while clipping and only when turned on. |
 | Updates | `updates.rs` | Checks the latest GitHub release as MEGAN opens and installs it, only if it's signed with MEGAN's updater key. |
 | Database | `db.rs`, `schema*.sql` | SQLite in WAL mode, settings, backup and restore. An older library is copied to `backups/` before it is upgraded. |
 

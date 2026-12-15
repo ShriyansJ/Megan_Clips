@@ -57,6 +57,7 @@ pub struct Core {
     /// Whether the interface may use anything beyond signing in. See `account.rs`.
     pub signed_in: AtomicBool,
     pub updates: crate::updates::Updates,
+    pub presence: crate::presence::Presence,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -98,6 +99,7 @@ impl Core {
             recorder: Default::default(),
             signed_in: AtomicBool::new(false),
             updates: Default::default(),
+            presence: Default::default(),
         }))
     }
 

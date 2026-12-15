@@ -40,7 +40,7 @@ pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
     }
     let core = core.clone();
     std::thread::spawn(move || {
-        let saved = save(&core, seconds).unwrap_or_else(|e| {
+        let saved = save(&core, seconds).inspect(|_| crate::presence::clip_saved(&core)).unwrap_or_else(|e| {
             tracing::warn!("clip not saved: {e:#}");
             chime(&core, false);
             if core.settings().clip.notice {

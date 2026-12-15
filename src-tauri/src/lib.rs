@@ -10,6 +10,7 @@ mod highlights;
 mod identity;
 mod library;
 mod media;
+mod presence;
 mod queue;
 mod recycle;
 mod recorder;
@@ -66,6 +67,7 @@ pub fn run() {
             tray::build(&core)?;
             recorder::apply_hotkey(&core);
             recorder::start(&core);
+            presence::start(&core);
             updates::start(&core);
             let quiet = std::env::args().any(|a| a == tray::QUIET) && tray::stays(app.handle());
             if !quiet {

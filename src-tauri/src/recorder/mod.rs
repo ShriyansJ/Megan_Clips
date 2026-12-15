@@ -214,7 +214,7 @@ pub struct Status {
     pub state: &'static str,
     /// The game, app or screen; or what is being waited for.
     pub name: Option<String>,
-    exe: Option<String>,
+    pub exe: Option<String>,
     message: Option<String>,
     width: u32,
     height: u32,
@@ -227,7 +227,7 @@ pub struct Status {
     hotkey_trouble: Vec<Option<String>>,
     voice: voice::VoiceStatus,
     /// When the recording going on now began, in milliseconds since 1970.
-    recording_since: Option<i64>,
+    pub recording_since: Option<i64>,
     /// How big that recording is so far.
     recording_bytes: u64,
 }
@@ -453,6 +453,7 @@ fn supervise(core: &Arc<Core>) {
         }
         status.recording_since = lock(&r.recording).as_ref().map(|x| x.began.timestamp_millis());
         status.voice = voice::keep(core, &s, status.state == "clipping");
+        crate::presence::follow(core, &status);
         let wait = Duration::from_millis(if status.state == "starting" { 250 } else { 1500 });
         let before = std::mem::replace(&mut *lock(&r.status), status.clone());
         if before != status {

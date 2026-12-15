@@ -20,6 +20,7 @@ export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: n
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
   workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean; autoUpdate: boolean; workWhilePlaying: boolean;
+  /** Show what's being clipped on your Discord profile. */ discordPresence: boolean;
   clip: ClipSettings;
 };
 export type ClipSettings = {
@@ -51,8 +52,12 @@ export type ModelState =
 export type AppInfo = {
   version: string; dataDir: string; cacheDir: string; folders: Folder[]; settings: Settings;
   ffmpeg: { ffmpeg: string; version: string } | null; model: ModelState; modelName: string; ocrError: string | null;
-  scan: { running: boolean; found: number; error: string | null }; update: UpdateState;
+  scan: { running: boolean; found: number; error: string | null }; update: UpdateState; discord: DiscordState;
 };
+/** How showing on your Discord profile is going. */
+export type DiscordState =
+  | { state: "off" } | { state: "idle" } | { state: "noDiscord" }
+  | { state: "shown"; details: string; text: string } | { state: "problem"; message: string };
 export type UpdateState = {
   checking: boolean; checkedAt: number | null; available: { version: string; notes: string | null; date: string | null } | null;
   progress: number | null; downloading: boolean; installing: boolean; automatic: boolean; error: string | null;

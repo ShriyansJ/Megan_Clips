@@ -15,6 +15,7 @@ pub struct AppInfo {
     ocr_error: Option<String>,
     scan: ScanState,
     update: updates::UpdateState,
+    discord: crate::presence::PresenceState,
 }
 
 #[tauri::command(async)]
@@ -31,6 +32,7 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
         ocr_error: lock(&core.ocr_error).clone(),
         scan: lock(&core.scan).clone(),
         update: updates::state(&core),
+        discord: crate::presence::state(&core),
     })
 }
 
@@ -52,6 +54,9 @@ pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<(
     }
     new.save(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = new.clone();
+    if new.discord_presence != old.discord_presence {
+        crate::presence::wake(core);
+    }
     if new.app_name != old.app_name {
         identity::apply_name(core);
     }
