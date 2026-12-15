@@ -22,11 +22,15 @@ pub struct AppInfo {
 
 #[tauri::command(async)]
 pub fn app_info(core: Ctx) -> Reply<AppInfo> {
+    // Each on its own line: a lock taken inside the struct below would be held to the end of it, and the database
+    // lock isn't re-entrant, so reading the channels there would wait for itself forever.
+    let folders = db::folders(&core.db.lock())?;
+    let discord_channels = crate::webhooks::channels(&core);
     Ok(AppInfo {
         version: core.app.package_info().version.to_string(),
         data_dir: core.data.clone(),
         cache_dir: core.cache.clone(),
-        folders: db::folders(&core.db.lock())?,
+        folders,
         settings: core.settings(),
         ffmpeg: core.tools(),
         model: lock(&core.model).clone(),
@@ -35,7 +39,7 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
         scan: lock(&core.scan).clone(),
         update: updates::state(&core),
         discord: crate::presence::state(&core),
-        discord_channels: crate::webhooks::channels(&core),
+        discord_channels,
     })
 }
 

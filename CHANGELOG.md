@@ -2,6 +2,13 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.2.17 · 2026-12-15
+
+Fixes MEGAN getting stuck on its loading screen, and updates that stopped with "Insufficient permissions to close MEGAN".
+
+- 1.2.15 and 1.2.16 could stay on the loading screen for good when they opened. MEGAN opens normally again.
+- Updates no longer stop with "Insufficient permissions to close MEGAN" when antivirus such as McAfee has MEGAN's file open. The installer now only waits for MEGAN itself to close.
+
 ## 1.2.16 · 2026-12-15
 
 Scan now tells you what it found.
