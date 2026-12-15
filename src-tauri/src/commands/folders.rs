@@ -132,7 +132,8 @@ pub fn set_folder_enabled(core: Ctx, id: i64, enabled: bool) -> Reply {
     Ok(())
 }
 
+/// Scans now and says what it found.
 #[tauri::command(async)]
-pub fn rescan(core: Ctx) {
-    library::scan_in_background(&core);
+pub fn rescan(core: Ctx) -> Reply<library::Scanned> {
+    Ok(library::scan_now(&core)?)
 }

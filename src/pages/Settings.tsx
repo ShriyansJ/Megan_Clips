@@ -14,7 +14,7 @@ import { EFFECTS, EFFECT_NAMES, MONTHS, thisMonth, type SeasonPick } from "../ui
 import { clashes, SCHEMES, type Scheme, type SchemeBg } from "../lib/tint";
 import { AccountGroup, UpdatesGroup } from "./AccountSettings";
 import { ManageGames } from "./Games";
-import { ModelCard } from "./Processing";
+import { ModelCard, ScanButton } from "./Processing";
 import { pickFolders } from "./Welcome";
 
 /** What's typed in Settings' search box, and whether the group being drawn matched it by its title, which shows all of it. */
@@ -194,7 +194,7 @@ function Library() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 mb-4 flex gap-2"><button className="btn" title="Hold Ctrl to pick several" onClick={() => void pickFolders()}><FolderPlus size={15} />Add folders</button><button className="btn" disabled={info.scan.running} onClick={() => void act("rescan")}><FolderSync size={15} />{info.scan.running ? "Scanning…" : "Scan now"}</button></div>
+          <div className="mt-3 mb-4 flex gap-2"><button className="btn" title="Hold Ctrl to pick several" onClick={() => void pickFolders()}><FolderPlus size={15} />Add folders</button><ScanButton icon={FolderSync} /></div>
         </Extra>
         <Line label="Watch for new clips" hint="Adds recordings to your library as soon as they're saved." words="folder scan automatic"><Switch label="Watch for new clips" on={s.watchFolders} onChange={(watchFolders) => void saveSettings({ watchFolders })} /></Line>
       </Group>

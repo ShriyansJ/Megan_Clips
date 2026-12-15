@@ -1,8 +1,8 @@
-import { Check, Download, Pause, Play, RefreshCw, RotateCw } from "lucide-react";
+import { Check, Download, Pause, Play, RefreshCw, RotateCw, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, type JobStatus, type QueueItem } from "../lib/api";
-import { ago, bytes, percent, plural } from "../lib/format";
-import { act, openSettings, openViewer, saveSettings, useGameMap, useStore } from "../lib/store";
+import { ago, bytes, percent, plural, scanSummary, type Scanned } from "../lib/format";
+import { act, openSettings, openViewer, saveSettings, toast, useGameMap, useStore } from "../lib/store";
 import { Bar, Eye, PageHead, Popover, Select } from "../ui/bits";
 import { GamePicker } from "../ui/Actions";
 import { ClipMedia } from "../ui/ClipCard";
@@ -68,7 +68,7 @@ export function ImportQueue() {
   return (
     <Page>
       <PageHead title="Import Queue" sub="Reading details and making thumbnails. Your original files are never changed.">
-        <button className="btn" disabled={info.scan.running} onClick={() => void act("rescan")}><RefreshCw size={15} className={info.scan.running ? "animate-spin" : ""} />{info.scan.running ? "Scanning…" : "Scan now"}</button><PauseButton />
+        <ScanButton /><PauseButton />
       </PageHead>
       <div className="px-7 pb-16">
         <Figures items={[["Files discovered", q.discovered], ["Indexed", q.index.done], ["Waiting", q.index.queued], ["Working", q.index.running], ["Failed", q.index.failed, "text-bad"]]} />
@@ -160,4 +160,20 @@ export function AiProcessing() {
       </div>
     </Page>
   );
+}
+
+/** Scans the clips folders and says what it found. A scan usually takes a moment, so "Scanning…" stays up long enough
+ *  to see, and the result always shows. */
+export function ScanButton({ icon: Icon = RefreshCw }: { icon?: LucideIcon }) {
+  const running = useStore((s) => !!s.info?.scan.running), [busy, setBusy] = useState(false);
+  const scan = async () => {
+    setBusy(true);
+    const started = Date.now();
+    const found = await act<Scanned>("rescan");
+    await new Promise((r) => setTimeout(r, Math.max(0, 700 - (Date.now() - started))));
+    setBusy(false);
+    if (found) toast(scanSummary(found));
+  };
+  const on = busy || running;
+  return <button className="btn" disabled={on} onClick={() => void scan()}><Icon size={15} className={on ? "animate-spin" : ""} />{on ? "Scanning…" : "Scan now"}</button>;
 }

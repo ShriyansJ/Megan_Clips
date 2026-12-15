@@ -69,3 +69,16 @@ export function ago(ms: number | null) {
 export const bestLabel = (n: number | null) => (n == null || n < 3 ? null : n === 5 ? "Ace" : n > 6 ? "7K+" : `${n}K`);
 
 export const percent = (n: number) => `${Math.floor(n * 100)}%`;
+
+/** What a scan of the clips folders found. */
+export type Scanned = { added: number; changed: number; gone: number; folders: number };
+/** What Scan now says afterwards. A scan with nothing new takes a moment, so without this it looks like nothing happened. */
+export function scanSummary(r: Scanned) {
+  if (r.folders === 0) return "No clips folders could be scanned. Check them in Settings → Library.";
+  const found = [
+    r.added ? `found ${plural(r.added, "new clip")}` : "no new clips",
+    ...(r.changed ? [`${plural(r.changed, "clip")} changed`] : []),
+    ...(r.gone ? [`${plural(r.gone, "clip")} missing`] : []),
+  ];
+  return `Scanned ${plural(r.folders, "folder")}: ${found.join(", ")}.`;
+}

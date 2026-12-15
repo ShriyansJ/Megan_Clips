@@ -2,6 +2,12 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.2.16 · 2026-12-15
+
+Scan now tells you what it found.
+
+- Scan now, in Import Queue and in Settings → Library, now says what it found, like "Scanned 1 folder: no new clips." or "found 3 new clips". A scan usually takes a moment, so before this it looked like the button did nothing.
+
 ## 1.2.15 · 2026-12-15
 
 Post clips straight to a Discord channel, and see what's new after every update.

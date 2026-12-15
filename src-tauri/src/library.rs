@@ -94,19 +94,39 @@ pub fn add_folders(core: &Arc<Core>, paths: &[String]) -> Result<()> {
 
 pub fn scan_in_background(core: &Arc<Core>) {
     let core = core.clone();
-    std::thread::spawn(move || scan_reporting(&core));
+    std::thread::spawn(move || {
+        let _ = scan_reporting(&core);
+    });
 }
 
-fn scan_reporting(core: &Core) {
-    if let Err(e) = scan(core) {
+/// What a scan found.
+#[derive(serde::Serialize, Default, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Scanned {
+    pub added: usize,
+    pub changed: usize,
+    pub gone: usize,
+    /// Clips folders that were looked through; unplugged ones and ones turned off aren't.
+    pub folders: usize,
+}
+
+fn scan_reporting(core: &Core) -> Result<Scanned> {
+    let result = scan(core);
+    if let Err(e) = &result {
         tracing::error!("scan failed: {e:#}");
         lock(&core.scan).error = Some(format!("{e:#}"));
     }
     lock(&core.scan).running = false;
     core.app_changed();
+    result
 }
 
-fn scan(core: &Core) -> Result<()> {
+/// Scans now and says what it found, for the Scan now buttons.
+pub fn scan_now(core: &Core) -> Result<Scanned> {
+    scan_reporting(core)
+}
+
+fn scan(core: &Core) -> Result<Scanned> {
     let _one_at_a_time = lock(&core.scan_lock);
     {
         let mut s = lock(&core.scan);
@@ -117,11 +137,12 @@ fn scan(core: &Core) -> Result<()> {
     core.app_changed();
     let started = Instant::now();
     let folders = db::folders(&core.db.lock())?;
-    let (mut added, mut changed, mut gone) = (0, 0, 0);
+    let (mut added, mut changed, mut gone, mut looked) = (0, 0, 0, 0);
     for folder in folders.iter().filter(|f| f.enabled) {
         if !folder.available {
             continue; // unplugged drive: keep the clips rather than treating them as deleted
         }
+        looked += 1;
         let (found, complete) = walk(Path::new(&folder.path), &core.data);
         lock(&core.scan).found += found.len();
         core.app_changed();
@@ -136,7 +157,7 @@ fn scan(core: &Core) -> Result<()> {
         core.library_changed();
         core.notify_workers();
     }
-    Ok(())
+    Ok(Scanned { added, changed, gone, folders: looked })
 }
 
 fn apply(core: &Core, folder_id: i64, found: &[Found], complete: bool) -> Result<(usize, usize, usize)> {
@@ -264,7 +285,7 @@ pub fn refresh_watcher(core: &Arc<Core>) -> Result<()> {
         while rx.recv().is_ok() {
             // Wait for two quiet seconds: recorders touch a file constantly until it is finished.
             while rx.recv_timeout(Duration::from_secs(2)).is_ok() {}
-            scan_reporting(&core);
+            let _ = scan_reporting(&core);
         }
     });
     Ok(())

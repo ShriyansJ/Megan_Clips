@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clip } from "./api";
-import { ago, bestLabel, bytes, clipLength, clipTitle, clock, footage, percent, plural, recordingLength } from "./format";
+import { ago, bestLabel, bytes, clipLength, clipTitle, clock, footage, percent, plural, recordingLength, scanSummary } from "./format";
 
 const clip = (name: string): Clip => ({
   id: 1, path: `C:\\Clips\\${name}.mp4`, name, ext: "mp4", size: 0, mtime: 0, addedAt: 0, recordedAt: Date.UTC(2026, 10, 3, 18, 30),
@@ -117,5 +117,18 @@ describe("recordingLength", () => {
     expect(recordingLength(754)).toBe("13 minutes");
     expect(recordingLength(3600)).toBe("1 h");
     expect(recordingLength(4830)).toBe("1 h 21 min");
+  });
+});
+
+describe("scanSummary", () => {
+  it("says a scan with nothing new found nothing, so the button doesn't look broken", () => {
+    expect(scanSummary({ added: 0, changed: 0, gone: 0, folders: 1 })).toBe("Scanned 1 folder: no new clips.");
+  });
+  it("counts what changed", () => {
+    expect(scanSummary({ added: 3, changed: 1, gone: 2, folders: 2 })).toBe("Scanned 2 folders: found 3 new clips, 1 clip changed, 2 clips missing.");
+    expect(scanSummary({ added: 1, changed: 0, gone: 0, folders: 1 })).toBe("Scanned 1 folder: found 1 new clip.");
+  });
+  it("says when there was nothing to scan", () => {
+    expect(scanSummary({ added: 0, changed: 0, gone: 0, folders: 0 })).toMatch(/^No clips folders could be scanned/);
   });
 });
