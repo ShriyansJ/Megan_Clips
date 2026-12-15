@@ -23,6 +23,13 @@ export function clock(s: number | null | undefined, tenths = false) {
   return tenths ? `${base}.${Math.floor((s % 1) * 10)}` : base;
 }
 
+/** "45 seconds", "12 minutes", "1 h 20 min": how long a recording is. The same words as the card in the corner. */
+export function recordingLength(s: number) {
+  if (s < 600) return clipLength(Math.round(s));
+  const m = Math.round(s / 60);
+  return m < 60 ? plural(m, "minute") : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+}
+
 export function footage(s: number) {
   const h = s / 3600;
   return h >= 1 ? `${h.toFixed(h < 10 ? 1 : 0)} h` : `${Math.round(s / 60)} min`;

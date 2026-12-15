@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.10_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.11_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
    `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -23,7 +23,8 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    yet? Click **Make a clips folder** and MEGAN sets one up for the clips you record.
 4. **Let the AI sort them (optional).** Open **AI Processing** and install the model, a one-time 610 MB download from
    Hugging Face. Clips are then sorted by game on your own PC. Check the ones marked for review.
-5. **Browse and organise.** Search, filter by game, heart your favourites and group clips into **Collections**. Click a
+5. **Browse and organise.** Search, filter by game, sort by date, size, length, name or game, heart your favourites
+   and group clips into **Collections**. Click a
    clip to play it. In Valorant clips, **Highlights** finds your kills: click a mark on the seek bar to watch one, **H** jumps to the next and **Shift+H** to the one before.
 6. **Record clips while you play.** Go to **Clipping → Recorder** and click **Turn on clipping**. Then press:
 
@@ -36,7 +37,14 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
    A small "Clip saved" notice appears, and the clip lands in `Videos\MEGAN Clips` and in **Saved Clips**. Clips are
    compressed automatically so they take about a third of the space.
-7. **Change how it records.** **Hotkeys** lets you pick any key and type any length (5 seconds to 10 minutes).
+
+   **Record a whole match.** Press **Alt+F7** (or **Start recording** on the Recorder page, or in the tray menu) and
+   MEGAN keeps everything from then on until you press it again, however long, showing the time and size as it goes. The
+   recording is saved in a `Recordings` folder inside your clips folder, compressed the same way, and listed in
+   **Recordings**, apart from your clips. Anything else you keep in a folder called Recordings, like OBS's, shows there too. It stops and saves by itself if the game closes, your disk is nearly full, or after 8 hours,
+   and closing MEGAN saves it first. Your clip hotkeys keep working while it records.
+7. **Change how it records.** **Hotkeys** lets you pick any key and type any length (5 seconds to 10 minutes), and the
+   key that starts and stops a recording.
    **Clip Settings** has quality, size, aspect ratio (the game's own, or 16:9 by stretching, black bars or cropping),
    frame rate, sound, which microphone to use and how loud, compression and where clips go.
    **Clip with my voice** (under Voice, on from the start) saves the last 30 seconds when you say "Megan, clip that".
@@ -137,7 +145,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
 | Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
 | Queue | `queue.rs` | Background jobs, stored in SQLite so they survive closing the app or a crash. |
-| Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer written to files in the cache, so it costs almost no memory. |
+| Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer written to files in the cache, so it costs almost no memory. A recording tells that buffer to keep everything from where it started, so it needs no second encoder. |
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |

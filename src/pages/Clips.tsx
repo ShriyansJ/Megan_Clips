@@ -14,8 +14,8 @@ export const totals = (clips: Clip[]) =>
   `${plural(clips.length, "clip")}, ${footage(clips.reduce((n, c) => n + (c.duration ?? 0), 0))}, ${bytes(clips.reduce((n, c) => n + c.size, 0))}`;
 
 /** A filterable page of clips. Every clip list in MEGAN is this with a different starting set. */
-export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFavourites, group, tall }: {
-  title: ReactNode; clips: Clip[]; empty: ReactNode; actions?: ReactNode; above?: ReactNode; hideGame?: boolean; hideFavourites?: boolean; tall?: boolean; group?: (c: Clip[]) => Section[];
+export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFavourites, hideKind, group, tall }: {
+  title: ReactNode; clips: Clip[]; empty: ReactNode; actions?: ReactNode; above?: ReactNode; hideGame?: boolean; hideFavourites?: boolean; hideKind?: boolean; tall?: boolean; group?: (c: Clip[]) => Section[];
 }) {
   const visible = useVisible(clips), filtered = useStore((s) => s.query !== "" || isFiltered(s.filters));
   const sections = useMemo(() => (group ? group(visible) : [{ key: "all", clips: visible }]), [visible, group]);
@@ -23,7 +23,7 @@ export function ClipPage({ title, clips, empty, actions, above, hideGame, hideFa
   const head = <>
     <PageHead tall={tall} title={title} sub={clips.length > 0 && (filtered ? `${visible.length.toLocaleString()} of ${plural(clips.length, "clip")}` : totals(clips))}>{actions}</PageHead>
     {above}
-    {clips.length > 0 && <FilterBar hideGame={hideGame} hideFavourites={hideFavourites} hideSort={!!group} />}
+    {clips.length > 0 && <FilterBar hideGame={hideGame} hideFavourites={hideFavourites} hideSort={!!group} hideKind={hideKind} />}
   </>;
   if (!visible.length) {
     return (

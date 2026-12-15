@@ -81,7 +81,28 @@ pub fn find_tools(configured: Option<&str>) -> Option<Tools> {
 
 /// Runs to completion with a deadline so one broken file cannot hang a worker forever.
 pub fn run(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("could not start FFmpeg")?;
+    let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("could not start FFmpeg")?;
+    finish(child, timeout)
+}
+
+/// Like `run`, with `feed` writing what FFmpeg reads as `-i pipe:0` while it runs, so it never has to be put in a file
+/// first. A feed that fails is an error even when FFmpeg finishes, because FFmpeg only saw part of it.
+pub fn run_feeding(mut cmd: Command, timeout: Duration, feed: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()> + Send) -> Result<Vec<u8>> {
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("could not start FFmpeg")?;
+    let mut stdin = child.stdin.take().context("FFmpeg had no input")?;
+    std::thread::scope(|scope| {
+        // Closing the input when the feed ends, however it ends, is what tells FFmpeg there's no more.
+        let fed = scope.spawn(move || feed(&mut stdin));
+        let out = finish(child, timeout);
+        let fed = fed.join().unwrap_or_else(|_| Err(std::io::Error::other("it stopped unexpectedly")));
+        let out = out?;
+        fed.context("not all of it could be read")?;
+        Ok(out)
+    })
+}
+
+/// Waits for FFmpeg with a deadline, reading what it says as it goes so it never stalls on a full pipe.
+fn finish(mut child: std::process::Child, timeout: Duration) -> Result<Vec<u8>> {
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let out = std::thread::spawn(move || {

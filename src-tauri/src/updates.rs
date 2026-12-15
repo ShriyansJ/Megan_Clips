@@ -84,6 +84,10 @@ async fn install_by_itself(core: &Arc<Core>) {
         tracing::info!("MEGAN {version} waits: a game is open");
         return;
     }
+    if crate::recorder::is_recording(core) {
+        tracing::info!("MEGAN {version} waits: something is being recorded");
+        return;
+    }
     let tried = core.data.join("update-tried.txt");
     let before = std::fs::read_to_string(&tried).unwrap_or_default();
     if let Some((v, at)) = before.trim().split_once(' ') {

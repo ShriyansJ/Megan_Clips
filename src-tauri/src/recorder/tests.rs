@@ -36,6 +36,24 @@ fn the_old_single_hotkey_carries_over() {
 }
 
 #[test]
+fn the_recording_hotkey_has_its_own_keys() {
+    // Settings from before there was recording get the usual keys.
+    let old: ClipSettings = serde_json::from_str(r#"{"on":true}"#).unwrap();
+    assert_eq!(old.sanitise().record_keys, DEFAULT_RECORD_KEYS);
+    // Keys a clip hotkey already has stay with the clip hotkey, and keys Windows can't take are left unset.
+    let clash = ClipSettings { record_keys: "Alt+F9".into(), ..Default::default() }.sanitise();
+    assert_eq!((clash.record_keys.as_str(), clash.binds[1].keys.as_str()), ("", "Alt+F9"));
+    assert_eq!(ClipSettings { record_keys: "banana".into(), ..Default::default() }.sanitise().record_keys, "");
+    assert_eq!(ClipSettings { record_keys: "Ctrl+Shift+KeyR".into(), ..Default::default() }.sanitise().record_keys, "Ctrl+Shift+KeyR");
+}
+
+#[test]
+fn recordings_say_how_long_they_are() {
+    let got: Vec<String> = [45, 300, 754, 3600, 4830, 7199].into_iter().map(long_length).collect();
+    assert_eq!(got, ["45 seconds", "5 minutes", "13 minutes", "1 h", "1 h 21 min", "2 h"]);
+}
+
+#[test]
 fn lengths_read_naturally() {
     let got: Vec<String> = [15, 60, 90, 120, 135, 600].into_iter().map(length).collect();
     assert_eq!(got, ["15 seconds", "1 minute", "90 seconds", "2 minutes", "2 min 15 s", "10 minutes"]);
@@ -96,6 +114,50 @@ fn real_window() {
     clip.save(&tools, &std::env::temp_dir().join("megan-real-window"), Path::new(&out), "Test", true, chrono::Utc::now()).unwrap();
     println!("saved {:.2} s in {:?}", clip.seconds(), t.elapsed());
     s.finish();
+}
+
+/// Records the main screen with only 5 seconds kept for clips, starts a recording 2 seconds in and stops it 12 seconds
+/// later: the recording must be all 12, picture and sound, however short the clip buffer is. Nothing is kept afterwards.
+#[test]
+#[ignore = "needs a screen to record"]
+fn real_screen_recording() {
+    let dir = std::env::temp_dir().join(format!("megan-real-recording-{}", std::process::id()));
+    let params = Params { source: video::Source::Screen(apps::screens()[0].handle), fps: 60, height: 720, aspect: super::Aspect::Game, quality: 20_000_000 };
+    let s = Session::start(Plan { params, sound: Some(audio::Source::Everything), mic: None, name: "Screen".into(), exe: None }, 5, &dir.join("buffer"));
+    let wait_until = |secs: f64| {
+        let t = Instant::now();
+        while t.elapsed().as_secs_f64() < secs && lock(&s.ended).is_none() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    wait_until(2.0);
+    let from = {
+        let mut b = lock(&s.buffer);
+        let from = b.last_frame().expect("nothing recorded in 2 seconds");
+        b.hold(from);
+        from
+    };
+    wait_until(12.0);
+    assert!(lock(&s.ended).is_none(), "the recorder stopped: {:?}", lock(&s.ended));
+    let clip = {
+        let mut b = lock(&s.buffer);
+        println!("held {:.2} s, {:?} bytes in memory and on disk", b.held(), b.bytes());
+        let clip = b.take_since(from).unwrap();
+        b.release(from);
+        clip
+    };
+    s.finish();
+    println!("recorded {:.2} s", clip.seconds());
+    assert!((11.5..12.5).contains(&clip.seconds()), "{}", clip.seconds());
+    let tools = crate::media::find_tools(None).unwrap();
+    let out = dir.join("recording.mp4");
+    clip.save(&tools, &dir.join("scratch"), &out, "Screen", false, chrono::Utc::now()).unwrap();
+    let p = crate::media::probe(&tools, &out).unwrap();
+    println!("saved {:.2} s, {} × {}, {} sound tracks, {} KB", p.duration, p.width, p.height, p.audio_tracks, std::fs::metadata(&out).unwrap().len() / 1024);
+    assert!((p.duration - clip.seconds()).abs() < 0.1, "{} against {}", p.duration, clip.seconds());
+    assert_eq!(p.height, 720);
+    drop(clip);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Records the default microphone for MEGAN_FOR seconds and says which one it was and how loud. Run it while the
@@ -203,4 +265,12 @@ fn each_shape_places_the_picture_its_own_way() {
     assert_eq!(video::placement(ultrawide, clip, Crop), (rect(440, 0, 3000, 1440), all));
     // A window's border is left out first.
     assert_eq!(video::placement(rect(8, 31, 1448, 1111), clip, Crop), (rect(8, 166, 1448, 976), all));
+}
+
+#[test]
+fn recordings_are_whatever_is_in_a_recordings_folder() {
+    assert!(crate::db::is_recording(r"C:\Users\A\Videos\MEGAN Clips\Recordings\VALORANT 2026-12-15 20-00-00.mp4"));
+    assert!(crate::db::is_recording(r"D:\OBS\recordings\match.mkv"));
+    assert!(!crate::db::is_recording(r"C:\Users\A\Videos\MEGAN Clips\VALORANT 2026-12-15 20-00-00.mp4"));
+    assert!(!crate::db::is_recording(r"C:\Recordings\Old\clip.mp4"), "only the folder the file is in counts");
 }

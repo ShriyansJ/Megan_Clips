@@ -42,6 +42,12 @@ pub fn save_clip(core: Ctx, seconds: Option<u32>) {
     recorder::save_in_background(&core, seconds.clamp(1, recorder::MAX_SECONDS));
 }
 
+/// Starts a recording, or stops the one going on and saves it.
+#[tauri::command(async)]
+pub fn toggle_recording(core: Ctx) -> Reply {
+    Ok(recorder::toggle_recording(&core)?)
+}
+
 /// Hears you say the phrase a few times to learn your voice, again if it already knows it.
 #[tauri::command(async)]
 pub fn voice_learn(core: Ctx) {

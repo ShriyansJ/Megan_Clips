@@ -155,21 +155,26 @@ const lengths: { value: Filters["length"]; label: string }[] = [
   { value: "any", label: "Any length" }, { value: "15", label: "Under 15 s" }, { value: "30", label: "15 to 30 s" }, { value: "60", label: "30 to 60 s" }, { value: "more", label: "Over 1 min" },
 ];
 
+const kinds: { value: Filters["kind"]; label: string }[] = [
+  { value: "any", label: "Clips and recordings" }, { value: "clips", label: "Only clips" }, { value: "recordings", label: "Only recordings" },
+];
+
 const kills: { value: Filters["best"]; label: string }[] = [
   { value: "any", label: "Any round" }, { value: "3", label: "3K or better" }, { value: "4", label: "4K or better" }, { value: "5", label: "Ace or better" },
 ];
 
 export const isFiltered = (f: Filters) => JSON.stringify(f) !== JSON.stringify(NO_FILTERS);
 
-export function FilterBar({ hideGame, hideFavourites, hideSort }: { hideGame?: boolean; hideFavourites?: boolean; hideSort?: boolean }) {
+export function FilterBar({ hideGame, hideFavourites, hideSort, hideKind }: { hideGame?: boolean; hideFavourites?: boolean; hideSort?: boolean; hideKind?: boolean }) {
   const f = useStore((s) => s.filters), games = useStore((s) => s.games), sort = useStore((s) => s.prefs.sort), layout = useStore((s) => s.prefs.layout);
-  const tags = useTagNames(), hasBest = useStore((s) => s.clips.some((c) => (c.best ?? 0) >= 3));
+  const tags = useTagNames(), hasBest = useStore((s) => s.clips.some((c) => (c.best ?? 0) >= 3)), hasRecordings = useStore((s) => s.clips.some((c) => c.recording));
   const gameOptions: { value: Filters["game"]; label: string; icon?: React.ReactNode }[] = [
     { value: "any", label: "All games" }, ...games.filter((g) => g.enabled).map((g) => ({ value: g.id, label: g.name, icon: <Dot colour={g.colour} /> })),
     { value: "unsorted", label: "Unsorted", icon: <Dot colour={UNSORTED_COLOUR} /> },
   ];
   return (
     <div className="flex flex-wrap items-center gap-2 px-7 pb-5">
+      {!hideKind && (hasRecordings || f.kind !== "any") && <Select label="Clips or recordings" value={f.kind} active={f.kind !== "any"} options={kinds} onChange={(kind) => setFilters({ kind })} className="w-48" />}
       {!hideGame && <Select<Filters["game"]> label="Game" value={f.game} active={f.game !== "any"} options={gameOptions} onChange={(game) => setFilters({ game })} />}
       <Select label="Date" value={f.date} active={f.date !== "any"} options={dates} onChange={(date) => setFilters({ date })} />
       <Select label="Length" value={f.length} active={f.length !== "any"} options={lengths} onChange={(length) => setFilters({ length })} />

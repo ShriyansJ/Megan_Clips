@@ -50,15 +50,17 @@ fn menu(core: &Core) -> Result<Menu<tauri::Wry>> {
     binds.sort_by_key(|b| b.seconds);
     binds.dedup_by_key(|b| b.seconds);
     let menu = Menu::new(app)?;
+    let keys = |k: &str| if k.is_empty() { String::new() } else { format!("\t{}", recorder::keys_label(k)) };
     for b in binds {
-        let keys = if b.keys.is_empty() { String::new() } else { format!("\t{}", recorder::keys_label(&b.keys)) };
-        menu.append(&item(&format!("save:{}", b.seconds), &format!("Save the last {}{keys}", recorder::length(b.seconds)))?)?;
+        menu.append(&item(&format!("save:{}", b.seconds), &format!("Save the last {}{}", recorder::length(b.seconds), keys(&b.keys)))?)?;
     }
+    let record = if recorder::is_recording(core) { "Stop recording" } else { "Start recording" };
+    menu.append_items(&[&PredefinedMenuItem::separator(app)?, &item("record", &format!("{record}{}", keys(&core.settings().clip.record_keys)))?])?;
     menu.append_items(&[&PredefinedMenuItem::separator(app)?, &item("open", "Open")?, &item("off", "Turn off clipping")?, &item("quit", "Quit")?])?;
     Ok(menu)
 }
 
-/// Called when the hotkeys or lengths change.
+/// Called when the hotkeys or lengths change, and when a recording starts or stops.
 pub fn set_menu(core: &Core) {
     if let (Some(tray), Ok(menu)) = (core.app.tray_by_id("main"), menu(core)) {
         let _ = tray.set_menu(Some(menu));
@@ -77,6 +79,7 @@ pub fn build(core: &Arc<Core>) -> Result<()> {
                 return recorder::save_in_background(&core, seconds);
             }
             match id {
+                "record" => recorder::toggle_recording_in_background(&core),
                 "open" => show_window(app),
                 "off" => {
                     let mut s = core.settings();
@@ -106,6 +109,7 @@ pub fn refresh(core: &Core, status: &Status) {
     let Some(tray) = core.app.tray_by_id("main") else { return };
     let app = core.settings().app_name;
     let text = match (status.state, &status.name) {
+        ("clipping", Some(n)) if recorder::is_recording(core) => format!("{app}: recording {n}"),
         ("clipping", Some(n)) => format!("{app}: clipping {n}"),
         ("waiting", Some(n)) => format!("{app}: waiting for {n}"),
         ("waiting", None) => format!("{app}: waiting for a game"),

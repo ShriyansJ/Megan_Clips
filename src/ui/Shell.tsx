@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft, CalendarHeart, ChevronDown, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
-  ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, WandSparkles, X,
+  ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, Video, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { act, back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
@@ -9,7 +9,8 @@ import { Bar, Slit } from "./bits";
 import { Logo, useName } from "./Brand";
 import { InstallButton } from "../pages/AccountSettings";
 import { CopiesNow } from "./Copies";
-import { clippedName } from "../pages/Clipping";
+import { clippedName, RecDot, useRecordingTime } from "../pages/Clipping";
+import { bytes, clock } from "../lib/format";
 import { Ambient, Backdrop, MeganWall, useWallPhoto, ViewerLight } from "./Scene";
 import { Season, useEffectNow } from "./Season";
 
@@ -21,7 +22,7 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
   ] },
   { title: "Clipping", items: [
     { page: "clipping", label: "Recorder", icon: Scissors }, { page: "clip-keys", label: "Hotkeys", icon: Keyboard },
-    { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
+    { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "recordings", label: "Recordings", icon: Video }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
   ] },
   { title: "Discover", items: [
     { page: "highlights", label: "Highlights", icon: Trophy }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "year", label: "Year in Review", icon: PartyPopper }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
@@ -122,14 +123,16 @@ function UpdateNow({ collapsed }: { collapsed: boolean }) {
 
 /** Always in view while clipping is on, so you never wonder whether it is. */
 function ClippingNow({ collapsed }: { collapsed: boolean }) {
-  const status = useStore((s) => s.clipping);
+  const status = useStore((s) => s.clipping), recording = useRecordingTime();
   if (!status || status.state === "off") return null;
   const live = status.state === "clipping", bad = status.state === "problem" || !!status.hotkeyTrouble?.some(Boolean);
-  const text = live ? `Clipping ${clippedName(status)}` : bad ? "Clipping has a problem" : status.name ? `Waiting for ${status.name}` : "Waiting for a game";
+  const text = recording != null ? `Recording ${clippedName(status)}` : live ? `Clipping ${clippedName(status)}` : bad ? "Clipping has a problem" : status.name ? `Waiting for ${status.name}` : "Waiting for a game";
   return (
     <button onClick={() => go({ page: "clipping" })} title={text} aria-label={text} className={`mx-2.5 mt-1 mb-2.5 flex items-center gap-2.5 rounded-lg border border-line bg-white/[0.03] text-left hover:bg-white/[0.07] ${collapsed ? "h-9 justify-center" : "px-3 py-2"}`}>
-      <span className={`size-2 shrink-0 rounded-full ${bad ? "bg-warn" : live ? "animate-pulse bg-accent-2 shadow-[0_0_10px_2px_color-mix(in_srgb,var(--color-accent-2)_55%,transparent)]" : "bg-faint"}`} />
-      {!collapsed && <span className="min-w-0"><span className="block truncate font-medium">{text}</span>{live && !bad && <span className="block truncate text-xs text-faint">Press a hotkey to save a clip</span>}</span>}
+      {recording != null ? <RecDot className="!size-2 animate-pulse shadow-[0_0_10px_2px_color-mix(in_srgb,var(--color-rec)_55%,transparent)]" />
+        : <span className={`size-2 shrink-0 rounded-full ${bad ? "bg-warn" : live ? "animate-pulse bg-accent-2 shadow-[0_0_10px_2px_color-mix(in_srgb,var(--color-accent-2)_55%,transparent)]" : "bg-faint"}`} />}
+      {!collapsed && <span className="min-w-0"><span className="block truncate font-medium">{text}</span>
+        {recording != null ? <span className="num block truncate text-xs text-faint">{clock(recording)}{status.recordingBytes > 0 && ` · ${bytes(status.recordingBytes)}`}</span> : live && !bad && <span className="block truncate text-xs text-faint">Press a hotkey to save a clip</span>}</span>}
     </button>
   );
 }

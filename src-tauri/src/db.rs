@@ -243,6 +243,16 @@ pub struct Clip {
     pub best: Option<i64>,
     /// When each highlight happens, in seconds.
     pub moments: Vec<f64>,
+    /// In a folder called Recordings, where MEGAN puts recordings: a whole match rather than a moment.
+    pub recording: bool,
+}
+
+/// The folder recordings go in, inside your clips folder. Any folder with this name holds recordings, whoever made them.
+pub const RECORDINGS: &str = "Recordings";
+
+/// Whether the file at `path` is a recording: it's in a folder called Recordings.
+pub fn is_recording(path: &str) -> bool {
+    std::path::Path::new(path).parent().and_then(|p| p.file_name()).is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(RECORDINGS))
 }
 
 const CLIP_SQL: &str = "
@@ -265,9 +275,11 @@ fn clip_row(r: &Row) -> rusqlite::Result<Clip> {
     let tags: Option<String> = r.get(18)?;
     let mut tags: Vec<String> = tags.map(|t| t.split('\u{1f}').map(String::from).collect()).unwrap_or_default();
     tags.sort_by_key(|t| t.to_lowercase());
+    let path: String = r.get(1)?;
     Ok(Clip {
         id: r.get(0)?,
-        path: r.get(1)?,
+        recording: is_recording(&path),
+        path,
         name: r.get(2)?,
         ext: r.get(3)?,
         size: r.get(4)?,

@@ -92,6 +92,8 @@ pub struct ClipSettings {
     pub screen: Option<String>,
     /// Always four. The longest decides how much is kept in memory.
     pub binds: Vec<Bind>,
+    /// Starts and stops a recording. Empty when it has no keys.
+    pub record_keys: String,
     /// From before there were four hotkeys; read once and moved into `binds`.
     #[serde(skip_serializing, rename = "hotkey")]
     pub old_hotkey: Option<String>,
@@ -132,6 +134,7 @@ impl Default for ClipSettings {
             app_title: None,
             screen: None,
             binds: default_binds(),
+            record_keys: DEFAULT_RECORD_KEYS.into(),
             old_hotkey: None,
             old_seconds: None,
             fps: 60,
@@ -153,6 +156,9 @@ impl Default for ClipSettings {
         }
     }
 }
+
+/// Next to the clip hotkeys, and not one NVIDIA's or Windows' own recorders use.
+pub const DEFAULT_RECORD_KEYS: &str = "Alt+F7";
 
 /// Alt+F10 is left alone because NVIDIA's overlay uses it.
 fn default_binds() -> Vec<Bind> {
@@ -184,6 +190,11 @@ impl ClipSettings {
                 _ => b.keys.clear(),
             }
         }
+        // The same for recording, which gives way to the clip hotkeys if they share keys.
+        match self.record_keys.parse::<Shortcut>() {
+            Ok(k) if seen.insert(k.id()) => {}
+            _ => self.record_keys.clear(),
+        }
         self.fps = if [30, 60, 120].contains(&self.fps) { self.fps } else { 60 };
         self.height = if self.height == 0 { 0 } else { self.height.clamp(480, 4320) };
         self.quality = self.quality.clamp(4, 80);
@@ -212,9 +223,13 @@ pub struct Status {
     mic_trouble: Option<String>,
     /// The picture has been completely black for a while, which usually means exclusive fullscreen.
     black: bool,
-    /// One for each hotkey.
+    /// One for each hotkey, then one for the recording hotkey.
     hotkey_trouble: Vec<Option<String>>,
     voice: voice::VoiceStatus,
+    /// When the recording going on now began, in milliseconds since 1970.
+    recording_since: Option<i64>,
+    /// How big that recording is so far.
+    recording_bytes: u64,
 }
 
 #[derive(Clone, PartialEq)]
@@ -250,6 +265,12 @@ pub struct Recorder {
     quit: AtomicBool,
     pressed: Mutex<Option<Instant>>,
     voice: voice::Voice,
+    /// The recording going on now.
+    recording: Mutex<Option<Recording>>,
+    /// When recording was last started or stopped, so a held or bounced key doesn't do both.
+    toggled: Mutex<Option<Instant>>,
+    /// Recordings stopped but not yet safely in your clips folder. MEGAN waits for them before it closes.
+    pending: (Mutex<usize>, Condvar),
 }
 
 /// A recording that can be saved: its buffer, its name, and whether that name is a window's.
@@ -299,7 +320,8 @@ enum Want {
     Record(Plan),
 }
 
-fn decide(s: &ClipSettings, current: Option<&Plan>) -> Want {
+/// While `recording`, whatever is being recorded stays chosen as long as it's open, even when you look at something else.
+fn decide(s: &ClipSettings, current: Option<&Plan>, recording: bool) -> Want {
     if !s.on {
         return Want::Off;
     }
@@ -326,7 +348,9 @@ fn decide(s: &ClipSettings, current: Option<&Plan>) -> Want {
     let front = apps::foreground();
     let already = |a: &&apps::App| current.is_some_and(|p| p.params.source == video::Source::Window(a.hwnd));
     // The one you are looking at, then whatever is already being recorded, then anything that is open.
-    let pick = open.iter().find(|a| a.hwnd == front && !a.minimised).or_else(|| open.iter().find(already)).or_else(|| open.iter().find(|a| !a.minimised));
+    let looking = || open.iter().find(|a| a.hwnd == front && !a.minimised);
+    let pick = if recording { open.iter().find(already).or_else(looking) } else { looking().or_else(|| open.iter().find(already)) };
+    let pick = pick.or_else(|| open.iter().find(|a| !a.minimised));
     match pick {
         Some(a) => {
             // A recording keeps the name it started with: titles change while you play.
@@ -349,7 +373,8 @@ fn supervise(core: &Arc<Core>) {
     while !r.quit.load(Ordering::Relaxed) {
         let s = core.settings().clip;
         let current = lock(&r.session).as_ref().map(|x| x.plan.clone());
-        let want = decide(&s, current.as_ref());
+        let recorded = lock(&r.recording).as_ref().map(|x| x.held.0.clone());
+        let want = decide(&s, current.as_ref(), recorded.is_some());
 
         // Recordings are stopped outside the lock, so the interface and the hotkey never wait for one to wind down.
         let mut slot = lock(&r.session);
@@ -366,6 +391,16 @@ fn supervise(core: &Arc<Core>) {
                 *last = Some((Instant::now(), old.held()));
             }
             drop(last);
+            // A recording ends with the session it's in, and is saved.
+            if recorded.as_ref().is_some_and(|b| Arc::ptr_eq(b, &old.buffer)) {
+                let why = match (&ended, &want) {
+                    (Some(Ok(End::Closed)), _) => format!("{} closed", old.plan.name),
+                    (Some(Err(_)), _) => "The recorder stopped".into(),
+                    (None, Want::Off) => "Clipping was turned off".into(),
+                    _ => "What's being recorded changed".into(),
+                };
+                stop_recording(core, Some(why));
+            }
             old.finish();
         } else {
             drop(last);
@@ -381,6 +416,7 @@ fn supervise(core: &Arc<Core>) {
         }
 
         let mut status = Status { hotkey_trouble: lock(&r.hotkey_trouble).clone(), ..Default::default() };
+        let mut stop_why = None;
         match want {
             Want::Off => (status.state, problem) = ("off", None),
             Want::Waiting(name) => (status.state, status.name, problem) = ("waiting", name, None),
@@ -404,6 +440,7 @@ fn supervise(core: &Arc<Core>) {
                         status.black = x.output.black.load(Ordering::Relaxed);
                     }
                     (status.sound_trouble, status.mic_trouble) = (lock(&x.trouble[0]).clone(), lock(&x.trouble[1]).clone());
+                    (stop_why, status.recording_bytes) = recording_progress(core, x);
                 }
                 if status.state.is_empty() {
                     status.state = if problem.is_some() { "problem" } else { "starting" };
@@ -411,11 +448,20 @@ fn supervise(core: &Arc<Core>) {
                 status.message = problem.clone();
             }
         }
+        if let Some(why) = stop_why {
+            stop_recording(core, Some(why));
+        }
+        status.recording_since = lock(&r.recording).as_ref().map(|x| x.began.timestamp_millis());
         status.voice = voice::keep(core, &s, status.state == "clipping");
         let wait = Duration::from_millis(if status.state == "starting" { 250 } else { 1500 });
-        if std::mem::replace(&mut *lock(&r.status), status.clone()) != status {
+        let before = std::mem::replace(&mut *lock(&r.status), status.clone());
+        if before != status {
             let _ = core.app.emit("recorder", &status);
-            crate::tray::refresh(core, &status);
+            // The size changes all the time while recording; the icon by the clock doesn't show it.
+            let still = |s: &Status| Status { recording_bytes: 0, ..s.clone() };
+            if still(&before) != still(&status) {
+                crate::tray::refresh(core, &status);
+            }
         }
         let guard = lock(&r.wake.0);
         let (mut woken, _) = r.wake.1.wait_timeout_while(guard, wait, |w| !*w).unwrap_or_else(|e| e.into_inner());
@@ -438,9 +484,18 @@ pub fn wake(core: &Core) {
     core.recorder.wake.1.notify_all();
 }
 
-pub fn quit(core: &Core) {
+/// Stops for good as MEGAN closes. A recording going on is saved first, as recorded, and one stopped a moment ago is
+/// finished being written, so closing never loses either.
+pub fn quit(core: &Arc<Core>) {
     core.recorder.quit.store(true, Ordering::Relaxed);
     wake(core);
+    let rec = lock(&core.recorder.recording).take();
+    if let Some(rec) = rec {
+        tracing::info!("saving the recording before closing");
+        save::recording_saved(core, save::save_recording(core, rec, None), None);
+    }
+    let (count, done) = &core.recorder.pending;
+    let _ = done.wait_timeout_while(lock(count), Duration::from_secs(600), |n| *n > 0);
 }
 
 pub fn status(core: &Core) -> Status {
@@ -498,6 +553,156 @@ pub fn choices(core: &Core) -> Choices {
     Choices { apps, screens: apps::screens(), mics: audio::mics() }
 }
 
+// ---------------------------------------------------------------- recording
+
+/// A recording: everything from frame `from` on, in the session it started in. It uses the same recording clips come
+/// from, told to keep everything from `from` rather than only the last moments, so it costs the game nothing extra.
+pub(crate) struct Recording {
+    held: Held,
+    from: i64,
+    began: chrono::DateTime<chrono::Local>,
+}
+
+/// A recording stops by itself after this long, so one left running can't fill the disk overnight.
+const MAX_RECORDING: Duration = Duration::from_secs(8 * 3600);
+/// Room kept free on the cache's drive. Saving a recording needs about as much again as it takes, so that's kept too.
+const SPARE: u64 = 2 << 30;
+/// Recordings belong on disk. If more than this is waiting in memory, writing to disk has failed.
+const MOST_IN_MEMORY: usize = 1 << 30;
+
+pub fn is_recording(core: &Core) -> bool {
+    lock(&core.recorder.recording).is_some()
+}
+
+/// Starts a recording, or stops the one going on and saves it.
+pub fn toggle_recording(core: &Arc<Core>) -> Result<()> {
+    {
+        let mut last = lock(&core.recorder.toggled);
+        if last.is_some_and(|t| t.elapsed() < Duration::from_millis(700)) {
+            return Ok(()); // a bounced or held key
+        }
+        *last = Some(Instant::now());
+    }
+    if is_recording(core) {
+        stop_recording(core, None);
+        Ok(())
+    } else {
+        start_recording(core)
+    }
+}
+
+/// The same as `toggle_recording`, for a hotkey or the tray, where a problem can only be shown on the card.
+pub fn toggle_recording_in_background(core: &Arc<Core>) {
+    if let Err(e) = toggle_recording(core) {
+        tracing::warn!("recording not started: {e:#}");
+        save::chime(core, false);
+        if core.settings().clip.notice {
+            let why = format!("{e:#}");
+            notice::show("Can't record", if why.chars().count() > 44 { "Open MEGAN to see why" } else { &why }, false);
+        }
+    }
+}
+
+fn start_recording(core: &Arc<Core>) -> Result<()> {
+    core.tools().ok_or_else(|| anyhow!("FFmpeg is needed to save recordings, and wasn't found"))?;
+    let held = lock(&core.recorder.session).as_ref().map(Session::held);
+    let held = held.ok_or_else(|| anyhow!("Nothing is being clipped right now. Turn on clipping and open a game, then record"))?;
+    {
+        let mut slot = lock(&core.recorder.recording);
+        if slot.is_some() {
+            return Ok(());
+        }
+        let from = {
+            let mut b = lock(&held.0);
+            if !b.is_on_disk() {
+                return Err(anyhow!("Recordings need room in MEGAN's cache, and it can't be written to right now"));
+            }
+            let from = b.last_frame().ok_or_else(|| anyhow!("Clipping has only just started. Try again in a second"))?;
+            b.hold(from);
+            from
+        };
+        tracing::info!("recording {}", held.1);
+        *slot = Some(Recording { held: held.clone(), from, began: chrono::Local::now() });
+    }
+    save::chime(core, true);
+    let s = core.settings().clip;
+    if s.notice {
+        let stop = if s.record_keys.is_empty() { String::new() } else { format!(". {} stops it", keys_label(&s.record_keys)) };
+        notice::show("Recording", &format!("{}{stop}", if held.2 { held.1.as_str() } else { "Your screen" }), true);
+    }
+    crate::tray::set_menu(core);
+    wake(core);
+    Ok(())
+}
+
+/// Stops the recording going on, if there is one, and saves it in the background. `why` says why it stopped by itself.
+pub fn stop_recording(core: &Arc<Core>, why: Option<String>) {
+    let Some(rec) = lock(&core.recorder.recording).take() else { return };
+    tracing::info!("recording stopped{}", why.as_deref().map(|w| format!(": {w}")).unwrap_or_default());
+    crate::tray::set_menu(core);
+    wake(core);
+    let (core, pending) = (core.clone(), Pending::new(core));
+    std::thread::spawn(move || save::recording_saved(&core, save::save_recording(&core, rec, Some(pending)), why));
+}
+
+/// A recording on its way to your clips folder. MEGAN doesn't close until it's there, or this is dropped for a problem.
+pub(crate) struct Pending(Arc<Core>);
+
+impl Pending {
+    fn new(core: &Arc<Core>) -> Self {
+        *lock(&core.recorder.pending.0) += 1;
+        Self(core.clone())
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let (count, done) = &self.0.recorder.pending;
+        *lock(count) -= 1;
+        done.notify_all();
+    }
+}
+
+/// For the recording in `session`, if there is one: why it has to stop now, if it does (it's very long, or the disk is
+/// nearly full), and how big it is so far.
+fn recording_progress(core: &Core, session: &Session) -> (Option<String>, u64) {
+    let Some((began, from)) = lock(&core.recorder.recording).as_ref().filter(|r| Arc::ptr_eq(&r.held.0, &session.buffer)).map(|r| (r.began, r.from)) else {
+        return (None, 0);
+    };
+    let ((memory, disk), size) = {
+        let b = lock(&session.buffer);
+        (b.bytes(), b.bytes_since(from) as u64)
+    };
+    let why = if (chrono::Local::now() - began).to_std().unwrap_or_default() > MAX_RECORDING {
+        Some(format!("Recordings stop after {} hours", MAX_RECORDING.as_secs() / 3600))
+    } else if memory > MOST_IN_MEMORY {
+        Some("MEGAN's cache can't be written to".into())
+    } else {
+        free_space(&recording_dir(core)).filter(|free| *free < disk as u64 + SPARE).map(|_| "Your disk is nearly full".into())
+    };
+    (why, size)
+}
+
+fn free_space(path: &std::path::Path) -> Option<u64> {
+    use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDiskFreeSpaceExW};
+    let mut free = 0u64;
+    // SAFETY: fills in a number we own.
+    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(path.as_os_str()), Some(&mut free), None, None) }.ok()?;
+    Some(free)
+}
+
+/// "45 seconds", "12 minutes", "1 h 20 min": how long a recording is.
+pub fn long_length(seconds: u32) -> String {
+    match seconds {
+        0..600 => length(seconds),
+        600..3600 => format!("{} minutes", (seconds + 30) / 60),
+        _ => match ((seconds + 30) / 60 / 60, (seconds + 30) / 60 % 60) {
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        },
+    }
+}
+
 // ---------------------------------------------------------------- hotkeys
 
 /// Registers the hotkeys with Windows. Each also works with Shift or Ctrl held, because you may be sprinting or crouching,
@@ -506,12 +711,14 @@ pub fn apply_hotkey(core: &Arc<Core>) {
     let keys = core.app.global_shortcut();
     let _ = keys.unregister_all();
     let s = core.settings().clip;
-    let mut trouble = vec![None; s.binds.len()];
+    // The four clip hotkeys, then the one for recording: what each does, and its keys.
+    let actions: Vec<(Option<u32>, &str)> = s.binds.iter().map(|b| (Some(b.seconds), b.keys.as_str())).chain([(None, s.record_keys.as_str())]).collect();
+    let mut trouble = vec![None; actions.len()];
     if s.on {
-        let mains: Vec<Option<Shortcut>> = s.binds.iter().map(|b| b.keys.parse().ok()).collect();
+        let mains: Vec<Option<Shortcut>> = actions.iter().map(|(_, k)| k.parse().ok()).collect();
         let mut taken = std::collections::HashSet::new();
         for extra in [Modifiers::empty(), Modifiers::SHIFT, Modifiers::CONTROL] {
-            for (i, (main, bind)) in mains.iter().zip(&s.binds).enumerate() {
+            for (i, (main, &(seconds, label))) in mains.iter().zip(&actions).enumerate() {
                 let Some(main) = main else { continue };
                 if !extra.is_empty() && main.mods.contains(extra) {
                     continue;
@@ -520,14 +727,17 @@ pub fn apply_hotkey(core: &Arc<Core>) {
                 if !taken.insert(shortcut.id()) {
                     continue;
                 }
-                let (inner, seconds) = (core.clone(), bind.seconds);
+                let inner = core.clone();
                 let result = keys.on_shortcut(shortcut, move |_, _, event| {
                     if event.state == ShortcutState::Pressed {
-                        save_in_background(&inner, seconds);
+                        match seconds {
+                            Some(seconds) => save_in_background(&inner, seconds),
+                            None => toggle_recording_in_background(&inner),
+                        }
                     }
                 });
                 if let (Err(e), true) = (result, extra.is_empty()) {
-                    tracing::warn!("hotkey {}: {e}", bind.keys);
+                    tracing::warn!("hotkey {label}: {e}");
                     trouble[i] = Some("Another program is already using these keys. Choose different ones.".to_string());
                 }
             }

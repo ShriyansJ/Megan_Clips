@@ -31,6 +31,7 @@
   --color-good: #74cf9c;
   --color-warn: #ecd25c;
   --color-bad: #ff8a4c; /* orange, so a problem never looks like the theme */
+  --color-rec: #f2444d; /* a recording's dot: red whatever the theme, as on every camera */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-in: in 0.22s var(--ease-out);
   --animate-fade: fade 0.18s ease-out;

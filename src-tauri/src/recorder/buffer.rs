@@ -164,6 +164,8 @@ fn pairs(s: &Stored) -> i64 {
 const SOUND_PIECE: u64 = 4 << 20;
 /// A picture file is closed after this many seconds, at a key frame.
 const PICTURE_PIECE: i64 = 10;
+/// Sound is mixed this many samples at a time when a clip is saved: ten seconds of stereo.
+const SOUND_STRETCH: usize = (RATE * 2 * 10) as usize;
 
 pub struct Buffer {
     pub start: i64,
@@ -176,6 +178,8 @@ pub struct Buffer {
     spill: Spill,
     /// The first frame in the picture file being filled.
     piece_from: i64,
+    /// Where each recording going on started, or that's still being saved: nothing from the earliest on is let go.
+    holds: Vec<i64>,
 }
 
 pub struct Clip {
@@ -195,7 +199,29 @@ pub struct Clip {
 
 impl Buffer {
     pub fn new(start: i64, fps: i64, seconds: i64) -> Self {
-        Self { start, fps, seconds, header: Vec::new(), frames: VecDeque::new(), tracks: Default::default(), spill: Spill::new("h264"), piece_from: 0 }
+        Self { start, fps, seconds, header: Vec::new(), frames: VecDeque::new(), tracks: Default::default(), spill: Spill::new("h264"), piece_from: 0, holds: Vec::new() }
+    }
+
+    /// Whether what's recorded goes to files rather than memory. A recording can run for hours, so it needs them.
+    pub fn is_on_disk(&self) -> bool {
+        self.spill.dir.is_some()
+    }
+
+    /// The newest frame's position.
+    pub fn last_frame(&self) -> Option<i64> {
+        self.frames.back().map(|f| f.n)
+    }
+
+    /// Keeps everything from frame `from` on, however long it gets, until `release(from)`.
+    pub fn hold(&mut self, from: i64) {
+        self.holds.push(from);
+    }
+
+    /// Lets go of one `hold(from)`. What it kept goes with the next key frame, unless another hold still needs it.
+    pub fn release(&mut self, from: i64) {
+        if let Some(i) = self.holds.iter().position(|h| *h == from) {
+            self.holds.swap_remove(i);
+        }
     }
 
     /// Keeps the recording in files in `dir` rather than in memory. If they can't be written it stays in memory.
@@ -217,7 +243,8 @@ impl Buffer {
     }
 
     pub fn push_frame(&mut self, mut frame: Frame) {
-        let (key, oldest) = (frame.key, frame.n - self.seconds * self.fps);
+        let oldest = frame.n - self.seconds * self.fps;
+        let (key, oldest) = (frame.key, self.holds.iter().fold(oldest, |o, h| o.min(*h)));
         if key && self.spill.dir.is_some() && (self.spill.open.is_none() || frame.n - self.piece_from >= PICTURE_PIECE * self.fps) {
             self.spill.next_piece();
             self.piece_from = frame.n;
@@ -270,17 +297,30 @@ impl Buffer {
         all.fold((0, 0), |(m, d), s| (m + s.in_memory(), d + s.len() - s.in_memory()))
     }
 
+    /// The bytes recorded from frame `from` on, picture and sound: how big a recording that started there is so far.
+    pub fn bytes_since(&self, from: i64) -> usize {
+        let start = self.frames.partition_point(|f| f.n < from);
+        let picture: usize = self.frames.range(start..).map(|f| f.data.len()).sum();
+        let first = self.sample_at(from);
+        let sound: usize = self.tracks.iter().flat_map(|t| t.packets.iter().filter(|(at, s)| at + pairs(s) > first)).map(|(_, s)| s.len()).sum();
+        picture + sound
+    }
+
     /// Exactly the last `seconds`, or everything there is. Cheap: the pictures and sound are shared, not copied.
     pub fn take(&mut self, seconds: i64) -> Option<Clip> {
+        let last = self.frames.back()?.n;
+        self.take_since(last + 1 - seconds.min(self.seconds) * self.fps)
+    }
+
+    /// Everything from frame `want` on, or from the oldest frame held if that's later. Starts exactly at `want`, as `take` does.
+    pub fn take_since(&mut self, want: i64) -> Option<Clip> {
         self.spill.flush();
         self.tracks.iter_mut().for_each(|t| t.spill.flush());
-        let last = self.frames.back()?.n;
-        let want = last + 1 - seconds.min(self.seconds) * self.fps;
         let keys = || self.frames.iter().enumerate().filter(|(_, f)| f.key);
         let from = keys().filter(|(_, f)| f.n <= want).last().or_else(|| keys().next())?.0;
         let frames: Vec<_> = self.frames.iter().skip(from).cloned().collect();
         let lead = frames.iter().take_while(|f| f.n < want).count();
-        let shown = frames[lead].n;
+        let shown = frames.get(lead)?.n;
         Some(Clip {
             began: self.start + shown * SECOND / self.fps,
             first_sample: self.sample_at(shown),
@@ -300,10 +340,8 @@ impl Clip {
         (self.frames.len() - self.lead) as f64 / self.fps as f64
     }
 
-    /// Writes the picture straight from memory to the file, frame by frame, so a long clip isn't copied first.
-    fn write_picture(&self, path: &Path) -> std::io::Result<()> {
-        use std::io::Write;
-        let mut out = BufWriter::with_capacity(1 << 20, File::create(path)?);
+    /// Writes the picture as it was recorded, frame by frame, so a long clip is never copied in memory first.
+    fn write_picture(&self, out: &mut impl Write) -> std::io::Result<()> {
         out.write_all(&self.header)?;
         let mut scratch = Vec::new();
         for f in &self.frames {
@@ -312,18 +350,32 @@ impl Clip {
         out.flush()
     }
 
+    /// Samples, left and right counted separately, in the one stereo track that's exactly as long as the picture that plays.
+    fn sound_len(&self) -> usize {
+        ((self.frames.len() - self.lead) as i64 * RATE / self.fps * 2) as usize
+    }
+
     /// Every source mixed into one stereo track that is exactly as long as the picture that plays.
+    #[cfg(test)]
     pub(super) fn mix(&self) -> std::io::Result<Vec<i16>> {
-        let len = ((self.frames.len() - self.lead) as i64 * RATE / self.fps * 2) as usize;
-        let (mut out, mut scratch) = (vec![0i16; len], Vec::new());
+        let mut out = vec![0i16; self.sound_len()];
+        self.mix_into(&mut out, 0, &mut Vec::new())?;
+        Ok(out)
+    }
+
+    /// Mixes the stretch of sound that starts `from` samples into the clip into `out`, which must start silent.
+    fn mix_into(&self, out: &mut [i16], from: usize, scratch: &mut Vec<u8>) -> std::io::Result<()> {
+        let (len, from) = (out.len() as i64, from as i64);
         for (track, packets) in self.sound.iter().enumerate() {
             let gain = if track == 1 { self.mic_volume } else { 1.0 };
-            for (at, stored) in packets {
-                let offset = (at - self.first_sample) * 2;
-                if offset + stored.len() as i64 / 2 <= 0 || offset >= len as i64 {
-                    continue; // all before the clip starts or after it ends: not worth reading
+            // Packets are in order and don't overlap, so the first that reaches this stretch is found by halving.
+            let first = packets.partition_point(|(at, s)| (at + pairs(s) - self.first_sample) * 2 <= from);
+            for (at, stored) in &packets[first..] {
+                let offset = (at - self.first_sample) * 2 - from;
+                if offset >= len {
+                    break; // this and everything after it is past the end of the stretch
                 }
-                let samples = stored.read(&mut scratch)?.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+                let samples = stored.read(scratch)?.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
                 let (skip, to) = ((-offset).max(0) as usize, offset.max(0) as usize);
                 for (o, s) in out.iter_mut().skip(to).zip(samples.skip(skip)) {
                     let s = if gain == 1.0 { s } else { (f32::from(s) * gain).clamp(-32768.0, 32767.0) as i16 };
@@ -331,7 +383,21 @@ impl Clip {
                 }
             }
         }
-        Ok(out)
+        Ok(())
+    }
+
+    /// Writes the mixed sound a stretch at a time, so an hour of it doesn't have to fit in memory at once.
+    fn write_sound(&self, path: &Path, stretch: usize) -> std::io::Result<()> {
+        let (total, mut scratch) = (self.sound_len(), Vec::new());
+        let mut out = BufWriter::with_capacity(1 << 20, File::create(path)?);
+        let mut part = vec![0i16; stretch.min(total)];
+        for from in (0..total).step_by(stretch.max(1)) {
+            let part = &mut part[..stretch.min(total - from)];
+            part.fill(0);
+            self.mix_into(part, from, &mut scratch)?;
+            out.write_all(&part.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>())?;
+        }
+        out.flush()
     }
 
     /// Writes the clip as an MP4. The picture is copied as it was recorded, so this is quick and loses nothing.
@@ -340,14 +406,14 @@ impl Clip {
             bail!("nothing has been recorded yet");
         }
         std::fs::create_dir_all(scratch)?;
-        let (video, sound) = (scratch.join("picture.h264"), scratch.join("sound.pcm"));
+        let sound = scratch.join("sound.pcm");
         let part = dest.with_extension("part.mp4");
         let result = (|| {
-            self.write_picture(&video).context("there was no room to write the clip")?;
+            // The picture goes straight to FFmpeg, so a long recording isn't copied to another file on the way.
             let mut c = media::command(&tools.ffmpeg);
-            c.args(["-v", "error", "-nostdin", "-y", "-framerate", &self.fps.to_string(), "-f", "h264", "-i"]).arg(&video);
+            c.args(["-v", "error", "-y", "-framerate", &self.fps.to_string(), "-f", "h264", "-i", "pipe:0"]);
             if self.sound.iter().any(|t| !t.is_empty()) {
-                std::fs::write(&sound, self.mix()?.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>())?;
+                self.write_sound(&sound, SOUND_STRETCH).context("there was no room to write the clip")?;
                 c.args(["-f", "s16le", "-ar", &RATE.to_string(), "-ac", "2", "-i"]).arg(&sound);
                 c.args(["-c:a", "aac", "-b:a", "192k"]);
             }
@@ -361,10 +427,12 @@ impl Clip {
                 c.args(["-metadata", &format!("title={title}"), "-metadata", &format!("artist={RECORDER}")]);
             }
             c.arg(&part);
-            media::run(c, std::time::Duration::from_secs(120)).context("the clip could not be written")?;
+            // Copying, not encoding, so far faster than it plays: this only stops a stuck FFmpeg, even for hours of recording.
+            let allowed = std::time::Duration::from_secs_f64(self.seconds().max(120.0));
+            media::run_feeding(c, allowed, |input| self.write_picture(&mut BufWriter::with_capacity(1 << 20, input)))
+                .context("the clip could not be written")?;
             std::fs::rename(&part, dest).context("the clip could not be saved in your clips folder")
         })();
-        let _ = std::fs::remove_file(&video);
         let _ = std::fs::remove_file(&sound);
         if result.is_err() {
             let _ = std::fs::remove_file(&part); // only ever our own unfinished file
@@ -440,5 +508,89 @@ mod tests {
         assert_eq!(at_one_second(&c), 7000);
         c.mic_volume = 20.0; // far too loud: held at the top rather than wrapping round
         assert_eq!(at_one_second(&c), i16::MAX);
+    }
+
+    #[test]
+    fn a_recording_keeps_everything_from_where_it_started() {
+        // 30 seconds kept for clips; a recording starts 10.5 s in and runs for two minutes.
+        let mut b = Buffer::new(0, 60, 30);
+        let push = |b: &mut Buffer, frames: std::ops::Range<i64>| frames.for_each(|n| b.push_frame(Frame { n, key: n % 60 == 0, data: vec![0; 10].into() }));
+        push(&mut b, 0..630);
+        b.hold(629);
+        push(&mut b, 630..(630 + 120 * 60));
+        assert!(b.held() > 120.0, "{}", b.held());
+        let c = b.take_since(629).unwrap();
+        assert!(c.frames[0].key);
+        assert_eq!((c.lead, c.seconds()), (29, 120.0 + 1.0 / 60.0));
+        assert_eq!(b.bytes_since(629), (120 * 60 + 1) * 10); // ten bytes a frame in this test, and no sound
+        // Clips still work while it records, and once it stops the buffer goes back to its usual length.
+        assert_eq!(b.take(30).unwrap().seconds(), 30.0);
+        // A second recording starts before the first is let go; only once both are does the buffer shrink back.
+        b.hold(630 + 60 * 60);
+        b.release(629);
+        push(&mut b, (630 + 120 * 60)..(630 + 121 * 60));
+        assert!((61.0..63.0).contains(&b.held()), "{}", b.held());
+        b.release(630 + 60 * 60);
+        push(&mut b, (630 + 121 * 60)..(630 + 122 * 60));
+        assert!(b.held() <= 31.0, "{}", b.held());
+    }
+
+    #[test]
+    fn a_recording_that_starts_and_stops_at_once_is_one_frame_not_a_crash() {
+        let mut b = filled(5, 3);
+        let last = b.last_frame().unwrap();
+        assert_eq!(b.take_since(last).unwrap().seconds(), 1.0 / 60.0);
+        assert!(b.take_since(last + 1).is_none());
+    }
+
+    #[test]
+    fn sound_written_in_stretches_is_the_same_as_mixed_at_once() {
+        let mut b = filled(10, 9);
+        let ms = SECOND / 1000;
+        for (track, at, level) in [(0, 500, 100), (0, 1990, 200), (1, 2000, 300), (0, 4010, -400), (1, 7990, 500)] {
+            b.push_sound(track, at * ms, vec![level; 4800]); // 50 ms each, some across the stretches' edges
+        }
+        let mut c = b.take(8).unwrap();
+        c.mic_volume = 1.5;
+        let whole = c.mix().unwrap();
+        let path = std::env::temp_dir().join(format!("megan-sound-{}.pcm", std::process::id()));
+        for stretch in [96_000, 7, whole.len(), whole.len() + 5] {
+            c.write_sound(&path, stretch).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            let written: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            assert!(written == whole, "differs with stretches of {stretch}");
+        }
+        assert!(whole.iter().any(|&s| s == 450) && whole.iter().any(|&s| s == -400));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    #[ignore = "needs FFmpeg"]
+    fn a_saved_clip_has_all_its_picture_and_sound() {
+        let tools = media::find_tools(None).expect("FFmpeg");
+        let dir = std::env::temp_dir().join(format!("megan-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Six seconds of picture at 60 frames a second with a key frame every second, the way the recorder makes it.
+        let stream = dir.join("stream.h264");
+        let mut c = media::command(&tools.ffmpeg);
+        c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=6", "-c:v", "libx264", "-g", "60", "-sc_threshold", "0", "-f", "h264"]).arg(&stream);
+        media::run(c, std::time::Duration::from_secs(60)).unwrap();
+        let bytes = std::fs::read(&stream).unwrap();
+        // Cut into 360 frames' worth. FFmpeg reads the stream as a whole, so where the cuts fall doesn't matter.
+        let mut b = Buffer::new(0, 60, 10).on_disk(&dir.join("recording"));
+        for (n, part) in bytes.chunks(bytes.len().div_ceil(360)).enumerate() {
+            b.push_frame(Frame { n: n as i64, key: n % 60 == 0, data: part.to_vec().into() });
+        }
+        b.push_sound(0, SECOND, vec![1000; 48_000 * 2]); // a second of sound, one second in
+        let clip = b.take(6).unwrap();
+        assert_eq!(clip.seconds(), 6.0);
+        let dest = dir.join("clip.mp4");
+        clip.save(&tools, &dir.join("scratch"), &dest, "Test", true, chrono::Utc::now()).unwrap();
+        let p = media::probe(&tools, &dest).unwrap();
+        assert!((p.duration - 6.0).abs() < 0.05, "{}", p.duration);
+        assert_eq!((p.width, p.height, p.audio_tracks), (320, 180, 1));
+        assert!(!dir.join("scratch").join("sound.pcm").exists(), "the scratch sound is cleaned up");
+        drop((clip, b));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

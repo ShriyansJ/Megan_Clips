@@ -41,6 +41,11 @@ export function Best({ clip, className = "" }: { clip: Clip; className?: string 
   return label && <span title={`${clip.best! > 6 ? "Seven or more" : clip.best} kills in one round`} className={`chip-on-media num font-semibold ${clip.best! >= 5 ? "!bg-gold !text-[#2a1e05]" : "!text-gold"} ${className}`}>{label}</span>;
 }
 
+/** Marks a recording, a whole match, apart from clips of a moment. */
+export const RecChip = ({ className = "" }: { className?: string }) => (
+  <span title="A recording" className={`chip-on-media flex items-center gap-1.5 font-medium ${className}`}><span aria-hidden className="size-1.5 rounded-full bg-rec" />Recording</span>
+);
+
 /** A muted, looping player that lets go of the file as soon as it is gone. `scrub`, a share of the clip, moves it there. */
 export function Preview({ path, from, onFail, scrub }: { path: string; from: number; onFail: () => void; scrub?: number | null }) {
   const [playing, setPlaying] = useState(false);
@@ -164,7 +169,10 @@ export const ClipCard = memo(function ClipCard({ clip, list, note, at }: { clip:
         <Fav clip={clip} className={`chip-on-media absolute top-2 right-2 size-7 !p-0 transition-opacity hover:bg-black ${clip.favourite ? "" : reveal}`} />
         {!hasSelection && <RecycleButton id={clip.id} size={14} className={`chip-on-media absolute top-2 right-10 size-7 !p-0 transition-opacity hover:bg-black ${reveal}`} />}
         {clip.duration != null && <span className="chip-on-media num pointer-events-none absolute right-2 bottom-2">{clock(clip.duration)}</span>}
-        {note ? <span className="chip-on-media num pointer-events-none absolute bottom-2 left-2">{note}</span> : <Best clip={clip} className="pointer-events-none absolute bottom-2 left-2" />}
+        <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1.5">
+          {clip.recording && <RecChip />}
+          {note ? <span className="chip-on-media num">{note}</span> : <Best clip={clip} />}
+        </div>
       </div>
       <p className="num mt-2.5 truncate font-medium" title={`${clip.name}.${clip.ext}`}>{title.text}</p>
       <div className="num mt-0.5 flex items-center gap-2 text-[12.5px] text-muted">
@@ -185,7 +193,7 @@ export const ClipRow = memo(function ClipRow({ clip, list }: { clip: Clip; list:
       className={`group num -mx-3 h-full rounded-lg px-3 text-[13px] focus-visible:outline-offset-[-2px] ${LIST_COLS} ${selected ? "bg-accent-soft" : "hover:bg-white/[0.04]"}`}>
       <div className="clip-media !rounded-md"><ClipMedia clip={clip} /><div className="absolute top-1 left-1"><Pick clip={clip} list={list} selected={selected} show={hasSelection} /></div></div>
       <div className="min-w-0">
-        <p className="flex items-center gap-2 font-medium" title={`${clip.name}.${clip.ext}`}><span className="truncate">{title.text}</span><Best clip={clip} className="shrink-0" /></p>
+        <p className="flex items-center gap-2 font-medium" title={`${clip.name}.${clip.ext}`}><span className="truncate">{title.text}</span>{clip.recording && <RecChip className="shrink-0" />}<Best clip={clip} className="shrink-0" /></p>
         {clip.tags.length > 0 && <p className="truncate text-xs text-accent">{clip.tags.map((t) => `#${t}`).join("  ")}</p>}
       </div>
       <GameLabel clip={clip} />

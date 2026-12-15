@@ -1,8 +1,8 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, TriangleAlert, X } from "lucide-react";
+import { AppWindow, Gamepad2, Monitor, Plus, RotateCcw, Scissors, Square, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { call, type Aspect, type Bind, type ClipChoices, type ClippingInfo, type ClipSettings, type ClipStatus, type Mic } from "../lib/api";
-import { bytes, clipLength as length } from "../lib/format";
+import { bytes, clipLength as length, clock } from "../lib/format";
 import { act, go, saveClipSettings as save, useStore } from "../lib/store";
 import { Bar, Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
 import { Name } from "../ui/Brand";
@@ -28,6 +28,7 @@ export function parseLength(text: string): number | null {
 const exeName = (path: string) => path.split("\\").at(-1)!.replace(/\.exe$/i, "");
 /** The four hotkeys MEGAN starts with. Alt+F10 is skipped because NVIDIA's overlay uses it. */
 const DEFAULT_BINDS: Bind[] = [{ keys: "Alt+F8", seconds: 15 }, { keys: "Alt+F9", seconds: 30 }, { keys: "Alt+F11", seconds: 60 }, { keys: "Alt+F12", seconds: 120 }];
+const DEFAULT_RECORD_KEYS = "Alt+F7";
 
 export const clippedName = (s: ClipStatus | null) => (s?.name && !s.exe ? "your screen" : s?.name ?? "it");
 export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.seconds), c.voice ? VOICE_SECONDS : 0);
@@ -42,6 +43,22 @@ const kept = (c: ClipSettings, s: ClipStatus | null) => { const [w, h] = size(c,
 
 const KEYS: Record<string, string> = { Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backslash: "\\" };
 export const hotkeyLabel = (keys: string) => keys.split("+").map((k) => KEYS[k] ?? k.replace(/^(Key|Digit|Arrow)/, "").replace(/^Numpad/, "Num ")).join(" + ");
+
+/** How long the recording going on has run, ticking every second; null when nothing is being recorded. */
+export function useRecordingTime() {
+  const since = useStore((s) => s.clipping?.recordingSince ?? null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (since == null) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  return since == null ? null : Math.max(0, (now - since) / 1000);
+}
+
+/** The red dot of a recording. */
+export const RecDot = ({ className = "" }: { className?: string }) => <span aria-hidden className={`size-2.5 shrink-0 rounded-full bg-rec ${className}`} />;
 
 /** Polled once a second while a Clipping page is open. */
 function useClippingInfo() {
@@ -78,9 +95,10 @@ function Preview({ live }: { live: boolean }) {
 
 function Now({ info }: { info: ClippingInfo | null }) {
   const clip = useStore((s) => s.info!.settings.clip), ffmpeg = useStore((s) => s.info!.ffmpeg), status = useStore((s) => s.clipping);
-  const state = status?.state ?? "off", live = state === "clipping", most = longest(clip);
+  const state = status?.state ?? "off", live = state === "clipping", most = longest(clip), recording = useRecordingTime(), recorded = status?.recordingBytes ?? 0;
   const waiting = clip.mode === "app" ? `Waiting for ${status?.name ?? "your app"}` : clip.mode === "screen" ? "Waiting for a screen" : "Waiting for a game";
-  const title = { off: "Clipping is off", waiting, starting: `Starting on ${clippedName(status)}`, clipping: `Clipping ${clippedName(status)}`, problem: `Can't clip ${clippedName(status)}` }[state];
+  const title = recording != null ? `Recording ${clippedName(status)}` : { off: "Clipping is off", waiting, starting: `Starting on ${clippedName(status)}`, clipping: `Clipping ${clippedName(status)}`, problem: `Can't clip ${clippedName(status)}` }[state];
+  const stopKeys = clip.recordKeys ? ` or press ${hotkeyLabel(clip.recordKeys)}` : "";
   const text: ReactNode = {
     off: <>Turn it on and <Name /> keeps the last {length(most)} ready. When something good happens, press one of your hotkeys and the clip goes straight into your library.</>,
     waiting: clip.mode === "app" && !clip.app ? "Choose an app below." : "It starts by itself as soon as it's open, and uses nothing until then.",
@@ -88,6 +106,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
     clipping: <span className="num">{status?.width} × {status?.height} at {clip.fps} fps. {info && info.held > 0 && <>{length(Math.min(Math.round(info.held), most))} of {length(most)} ready{info.disk >= info.bytes ? <>, {bytes(info.disk)} of it waiting on disk</> : <>, using {bytes(info.bytes)} of memory</>}.</>}</span>,
     problem: status?.message ?? "Trying again in a few seconds.",
   }[state];
+  const recText = <>Everything from when you started is kept until you stop{stopKeys}. Then it's saved in Recordings{clip.compress ? " and made smaller" : ""}. Your hotkeys still save clips while it records. Changing Clip Settings stops it and saves what's there.</>;
   return (
     <section className="grid items-center gap-x-9 gap-y-5 pb-9 min-[1080px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="clip-media clip-edge grid place-items-center !bg-black/35">
@@ -95,8 +114,12 @@ function Now({ info }: { info: ClippingInfo | null }) {
         <div className="absolute inset-0"><Preview live={live} /></div>
       </div>
       <div className="min-w-0">
-        <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">{live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_color-mix(in_srgb,var(--color-accent-2)_60%,transparent)]" />}<span className="line-clamp-2 min-w-0">{title}</span></p>
-        <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{text}</p>
+        <p className="flex items-start gap-3 font-display text-[22px] leading-[1.3] font-medium tracking-[-0.02em]">
+          {recording != null ? <RecDot className="mt-[9px] animate-pulse shadow-[0_0_12px_2px_color-mix(in_srgb,var(--color-rec)_60%,transparent)]" />
+            : live && <span aria-hidden className="mt-[9px] size-2.5 shrink-0 animate-pulse rounded-full bg-accent-2 shadow-[0_0_12px_2px_color-mix(in_srgb,var(--color-accent-2)_60%,transparent)]" />}
+          <span className="line-clamp-2 min-w-0">{title}</span>
+        </p>
+        <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{recording != null ? recText : text}</p>
         {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in exclusive fullscreen, Windows can't see it: switch to borderless or windowed in its video settings.</p>}
         {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{t}.{t!.startsWith("Your chosen") ? "" : " Trying again."}</p>)}
         {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />Clips can't be saved without FFmpeg. Set it up in Settings.</p>}
@@ -108,7 +131,17 @@ function Now({ info }: { info: ClippingInfo | null }) {
                 <Scissors size={15} />{length(b.seconds)}
               </button>
             ))}
-            <button className="btn !h-10" onClick={() => void save({ on: false })}>Turn off</button>
+            <button className="btn !h-10" onClick={() => void save({ on: false })} title={recording != null ? "Stops the recording and saves it" : undefined}>Turn off</button>
+          </div>
+          <p className="mt-5 mb-2 text-faint">Or record until you stop</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {recording == null
+              ? <button className="btn !h-10 !px-4" disabled={!live} title={clip.recordKeys ? `Or press ${hotkeyLabel(clip.recordKeys)}` : undefined} onClick={() => void act("toggle_recording")}><RecDot />Start recording</button>
+              : <>
+                <button className="btn btn-primary !h-10 !px-4" title={clip.recordKeys ? `Or press ${hotkeyLabel(clip.recordKeys)}` : undefined} onClick={() => void act("toggle_recording")}><Square size={13} fill="currentColor" />Stop and save</button>
+                <span className="num font-display text-lg tabular-nums" aria-label="Recording time">{clock(recording)}</span>
+                {recorded > 0 && <span className="num text-muted" aria-label="Recording size">{bytes(recorded)} so far</span>}
+              </>}
           </div>
         </> : <div className="mt-5"><button className="btn btn-primary !h-10 !px-5" onClick={() => void save({ on: true })}><Scissors size={16} />Turn on clipping</button></div>}
       </div>
@@ -120,11 +153,11 @@ function Now({ info }: { info: ClippingInfo | null }) {
 function KeyStrip({ clip, status }: { clip: ClipSettings; status: ClipStatus | null }) {
   return (
     <Group title="Hotkeys">
-      <ul className="grid grid-cols-2 gap-2 min-[1180px]:grid-cols-4">
-        {clip.binds.map((b, i) => (
+      <ul className="grid grid-cols-2 gap-2 min-[1180px]:grid-cols-5">
+        {[...clip.binds.map((b) => ({ keys: b.keys, does: `Saves ${length(b.seconds)}` })), { keys: clip.recordKeys, does: "Starts and stops recording" }].map((b, i) => (
           <li key={i} className="rounded-xl border border-line bg-white/[0.03] px-3.5 py-3">
             <p className={`font-medium ${b.keys ? "" : "text-faint"}`}>{b.keys ? hotkeyLabel(b.keys) : "No keys"}</p>
-            <p className="text-muted">{status?.hotkeyTrouble?.[i] ? <span className="text-warn">Keys in use elsewhere</span> : `Saves ${length(b.seconds)}`}</p>
+            <p className="text-muted">{status?.hotkeyTrouble?.[i] ? <span className="text-warn">Keys in use elsewhere</span> : b.does}</p>
           </li>
         ))}
       </ul>
@@ -221,8 +254,9 @@ export function Clipping() {
 
 // ---------------------------------------------------------------- hotkeys
 
-/** Listens for a key combination. Refuses plain letters, which you'd lose for typing, and keys another length already has. */
-function KeyButton({ value, others, onPick, onHint }: { value: string; others: string[]; onPick: (keys: string) => void; onHint: (hint: string | null) => void }) {
+/** Listens for a key combination. Refuses plain letters, which you'd lose for typing, and keys another hotkey already has:
+ *  `taken` says what each of those does. */
+function KeyButton({ value, taken, onPick, onHint }: { value: string; taken: Map<string, string>; onPick: (keys: string) => void; onHint: (hint: string | null) => void }) {
   const [listening, setListening] = useState(false);
   useEffect(() => {
     if (!listening) return;
@@ -234,7 +268,8 @@ function KeyButton({ value, others, onPick, onHint }: { value: string; others: s
       const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
       if (!mods.length && /^(Key|Digit|Space|Enter|Tab|Backspace|Arrow)/.test(e.code)) return onHint("Add Ctrl, Alt or Shift, or use a function key.");
       const keys = [...mods, e.code].join("+");
-      if (others.includes(keys)) return onHint(`${hotkeyLabel(keys)} already saves a different length. Try other keys.`);
+      const job = taken.get(keys);
+      if (job) return onHint(`${hotkeyLabel(keys)} already ${job}. Try other keys.`);
       setListening(false);
       onHint(null);
       onPick(keys);
@@ -243,7 +278,7 @@ function KeyButton({ value, others, onPick, onHint }: { value: string; others: s
     addEventListener("keydown", key, true);
     addEventListener("blur", stop);
     return () => { removeEventListener("keydown", key, true); removeEventListener("blur", stop); };
-  }, [listening, others]);
+  }, [listening, taken]);
   return (
     <button className={`btn min-w-36 justify-center ${value || listening ? "" : "text-faint"}`} aria-pressed={listening} onClick={() => { onHint(listening ? null : "Press the keys you want, or Esc to cancel."); setListening(!listening); }}>
       {listening ? "Press keys…" : value ? hotkeyLabel(value) : "Choose keys"}
@@ -271,16 +306,38 @@ function LengthInput({ value, label, onChange, onHint }: { value: number; label:
   );
 }
 
+/** What every hotkey but `except` (a clip hotkey's place, or -1 for the recording one) does, by its keys. */
+const jobs = (c: ClipSettings, except: number) => new Map([
+  ...c.binds.flatMap((b, j) => (j !== except && b.keys ? [[b.keys, `saves ${length(b.seconds)}`] as const] : [])),
+  ...(except !== -1 && c.recordKeys ? [[c.recordKeys, "starts and stops recording"] as const] : []),
+]);
+
+function RecordRow({ clip, trouble }: { clip: ClipSettings; trouble: string | null }) {
+  const [hint, setHint] = useState<string | null>(null);
+  const taken = useMemo(() => jobs(clip, -1), [clip]);
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-white/5"><RecDot /></span>
+        <KeyButton value={clip.recordKeys} taken={taken} onPick={(recordKeys) => void save({ recordKeys })} onHint={setHint} />
+        <span className="text-muted">starts a recording, and stops and saves it</span>
+        {clip.recordKeys && <button className="btn btn-ghost btn-icon ml-auto" aria-label="Remove the keys for recording" title="Remove these keys" onClick={() => void save({ recordKeys: "" })}><X size={15} /></button>}
+      </div>
+      {(hint || trouble || !clip.recordKeys) && <p className={`mt-1.5 pl-10 ${trouble && !hint ? "text-warn" : "text-muted"}`}>{hint ?? trouble ?? "No keys, so recording can only be started from the Recorder page or the icon by the clock."}</p>}
+    </div>
+  );
+}
+
 function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: string | null }) {
   const [hint, setHint] = useState<string | null>(null);
   const bind = clip.binds[i];
-  const others = useMemo(() => clip.binds.filter((_, j) => j !== i).map((b) => b.keys).filter(Boolean), [clip.binds, i]);
+  const taken = useMemo(() => jobs(clip, i), [clip, i]);
   const change = (p: Partial<Bind>) => void save({ binds: clip.binds.map((b, j) => (j === i ? { ...b, ...p } : b)) });
   return (
     <li className="py-3.5 first:pt-0">
       <div className="flex flex-wrap items-center gap-3">
         <span className="num grid size-7 shrink-0 place-items-center rounded-md bg-white/5 text-muted">{i + 1}</span>
-        <KeyButton value={bind.keys} others={others} onPick={(keys) => change({ keys })} onHint={setHint} />
+        <KeyButton value={bind.keys} taken={taken} onPick={(keys) => change({ keys })} onHint={setHint} />
         <span className="text-muted">saves the last</span>
         <LengthInput label={`Length for hotkey ${i + 1}`} value={bind.seconds} onChange={(seconds) => change({ seconds })} onHint={setHint} />
         {bind.keys && <button className="btn btn-ghost btn-icon ml-auto" aria-label={`Remove the keys for hotkey ${i + 1}`} title="Remove these keys" onClick={() => change({ keys: "" })}><X size={15} /></button>}
@@ -293,18 +350,22 @@ function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: 
 export function ClipKeys() {
   const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
   if (!clip) return <Empty title="Clipping isn't available" />;
-  const usual = JSON.stringify(clip.binds) === JSON.stringify(DEFAULT_BINDS);
+  const usual = JSON.stringify(clip.binds) === JSON.stringify(DEFAULT_BINDS) && clip.recordKeys === DEFAULT_RECORD_KEYS;
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <PageHead title="Hotkeys" sub="Four hotkeys, each saving a different length" />
+      <PageHead title="Hotkeys" sub="Four hotkeys, each saving a different length, and one for recording" />
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Your hotkeys">
           <ul className="divide-y divide-line">{clip.binds.map((_, i) => <KeyRow key={i} clip={clip} i={i} trouble={status?.hotkeyTrouble?.[i] ?? null} />)}</ul>
           <p className="mt-4 text-muted">Type any length from {length(MIN_SECONDS)} to {length(MAX_SECONDS)}, like 45, 1:30 or 2m. The hotkeys work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
         </Group>
+        <Group title="Recording">
+          <RecordRow clip={clip} trouble={status?.hotkeyTrouble?.[clip.binds.length] ?? null} />
+          <p className="mt-4 text-muted">A recording keeps everything from when you start it until you stop it, however long, and is saved with your clips. It also stops and saves by itself when the game closes or your disk is nearly full.</p>
+        </Group>
         <Group title="Memory">
           <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. It waits on disk in <Name />'s cache rather than in memory, taking up to {bytes(kept(clip, status))} while you play. A shorter longest length takes less.</p>
-          {!usual && <button className="btn mt-4" onClick={() => void save({ binds: DEFAULT_BINDS })}><RotateCcw size={15} />Go back to the usual hotkeys</button>}
+          {!usual && <button className="btn mt-4" onClick={() => void save({ binds: DEFAULT_BINDS, recordKeys: DEFAULT_RECORD_KEYS })}><RotateCcw size={15} />Go back to the usual hotkeys</button>}
         </Group>
       </div>
     </div>
@@ -319,10 +380,21 @@ export function SavedClips() {
   const all = useStore((s) => s.clips);
   const [info] = useClippingInfo();
   const folder = info?.folder;
-  const clips = useMemo(() => (folder ? all.filter((c) => inside(c.path, folder)) : []), [all, folder]);
+  const clips = useMemo(() => (folder ? all.filter((c) => !c.recording && inside(c.path, folder)) : []), [all, folder]);
   if (!info) return null;
-  return <ClipPage title="Saved Clips" clips={clips} empty={
+  return <ClipPage title="Saved Clips" clips={clips} hideKind empty={
     <Empty title="No clips saved yet" action={<button className="btn" onClick={() => go({ page: "clipping" })}>Go to the recorder</button>}>Clips you save with your hotkeys appear here, newest first.</Empty>
+  } />;
+}
+
+/** Every recording in the library: MEGAN's own, and anything else kept in a folder called Recordings. */
+export function Recordings() {
+  const all = useStore((s) => s.clips), keys = useStore((s) => s.info?.settings.clip.recordKeys);
+  const clips = useMemo(() => all.filter((c) => c.recording), [all]);
+  return <ClipPage title="Recordings" clips={clips} hideKind empty={
+    <Empty title="No recordings yet" action={<button className="btn" onClick={() => go({ page: "clipping" })}>Go to the recorder</button>}>
+      Start a recording on the Recorder page{keys ? <> or with {hotkeyLabel(keys)}</> : null}, and stop it when you're done. Recordings are kept here, apart from your clips, in a Recordings folder inside your clips folder.
+    </Empty>
   } />;
 }
 

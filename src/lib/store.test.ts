@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Clip } from "./api";
-import { back, filterClips, go, NO_FILTERS, select, setFilters, setQuery, useStore, type Filters } from "./store";
+import { back, filterClips, go, NO_FILTERS, select, setFilters, setQuery, sortClips, useStore, type Filters } from "./store";
 
 const DAY = 86400_000;
 let next = 1;
 const clip = (p: Partial<Clip> = {}): Clip => ({
   id: next++, path: "", name: "clip", ext: "mp4", size: 0, mtime: 0, addedAt: 0, recordedAt: Date.now(), duration: 30,
   width: null, height: null, fps: null, sourceTitle: null, gameId: null, gameSource: null, confidence: null, needsReview: false,
-  favourite: false, tags: [], cacheKey: null, indexState: "done", aiState: "none", best: null, moments: [], ...p,
+  favourite: false, tags: [], cacheKey: null, indexState: "done", aiState: "none", best: null, moments: [], recording: false, ...p,
 });
 const games: Record<number, string> = { 1: "Valorant", 2: "Counter-Strike 2" };
 const gameName = (id: number | null) => (id == null ? "unsorted" : games[id] ?? "");
@@ -43,6 +43,12 @@ describe("filterClips", () => {
     const edges = [clip({ duration: 15 }), clip({ duration: 30.5 }), clip({ duration: 31 }), clip({ duration: 60 })];
     const buckets = (["15", "30", "60", "more"] as const).map((length) => run(edges, { length }));
     expect(buckets.flat().sort()).toEqual(ids(edges).sort());
+  });
+  it("keeps clips and recordings apart when asked", () => {
+    const rec = clip({ recording: true });
+    expect(run([...all, rec], { kind: "recordings" })).toEqual([rec.id]);
+    expect(run([...all, rec], { kind: "clips" })).toEqual(ids(all));
+    expect(run([...all, rec])).toEqual([...ids(all), rec.id]);
   });
   it("searches names, games, tags and kill labels, needing every word", () => {
     expect(run(all, {}, "valorant")).toEqual([val.id]);
@@ -102,5 +108,21 @@ describe("moving between pages", () => {
     go({ page: "settings" });
     setQuery("ace");
     expect(useStore.getState()).toMatchObject({ route: { page: "clips" }, query: "ace" });
+  });
+});
+
+describe("sortClips", () => {
+  const a = clip({ gameId: 2, recordedAt: 3, addedAt: 10, size: 5 }), b = clip({ gameId: 1, recordedAt: 1, addedAt: 30, size: 9 });
+  const c = clip({ gameId: null, recordedAt: 2, addedAt: 20, size: 1 }), d = clip({ gameId: 1, recordedAt: 4, addedAt: 5, size: 3 });
+  const order = (sort: Parameters<typeof sortClips>[1]) => ids(sortClips([a, b, c, d], sort, gameName));
+  it("orders by date taken, date added and size", () => {
+    expect(order("newest")).toEqual(ids([d, a, c, b]));
+    expect(order("oldest")).toEqual(ids([b, c, a, d]));
+    expect(order("added")).toEqual(ids([b, c, a, d]));
+    expect(order("largest")).toEqual(ids([b, a, d, c]));
+    expect(order("smallest")).toEqual(ids([c, d, a, b]));
+  });
+  it("orders by game A to Z, newest first within each, unsorted last", () => {
+    expect(order("game")).toEqual(ids([a, d, b, c])); // Counter-Strike 2, then Valorant, then unsorted
   });
 });

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clip } from "./api";
-import { ago, bestLabel, bytes, clipLength, clipTitle, clock, footage, percent, plural } from "./format";
+import { ago, bestLabel, bytes, clipLength, clipTitle, clock, footage, percent, plural, recordingLength } from "./format";
 
 const clip = (name: string): Clip => ({
   id: 1, path: `C:\\Clips\\${name}.mp4`, name, ext: "mp4", size: 0, mtime: 0, addedAt: 0, recordedAt: Date.UTC(2026, 10, 3, 18, 30),
   duration: 30, width: 1920, height: 1080, fps: 60, sourceTitle: null, gameId: null, gameSource: null, confidence: null, needsReview: false,
-  favourite: false, tags: [], cacheKey: null, indexState: "done", aiState: "none", best: null, moments: [],
+  favourite: false, tags: [], cacheKey: null, indexState: "done", aiState: "none", best: null, moments: [], recording: false,
 });
 
 describe("plural", () => {
@@ -108,5 +108,14 @@ describe("ago", () => {
     expect(ago(now - 5 * 60_000)).toBe("5 min ago");
     expect(ago(now - 3 * 3600_000)).toBe("3 hours ago");
     expect(ago(now - 86400_000)).toBe("1 day ago");
+  });
+});
+
+describe("recordingLength", () => {
+  it("matches the words on the card in the corner", () => {
+    expect(recordingLength(45)).toBe("45 seconds");
+    expect(recordingLength(754)).toBe("13 minutes");
+    expect(recordingLength(3600)).toBe("1 h");
+    expect(recordingLength(4830)).toBe("1 h 21 min");
   });
 });

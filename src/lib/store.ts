@@ -3,17 +3,17 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type CopyBatch, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
 import type { Scheme, SchemeBg } from "./tint";
-import { bestLabel, bytes, clipLength } from "./format";
+import { bestLabel, bytes, clipLength, recordingLength } from "./format";
 import type { SeasonPick } from "../ui/Season";
 
 export type Page =
-  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
+  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "recordings" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
 export type SettingsTab = "general" | "library" | "look" | "megan" | "processing";
-export type Sort = "newest" | "oldest" | "longest" | "shortest" | "largest" | "smallest" | "name" | "best";
-export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5" };
-export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any" };
+export type Sort = "newest" | "oldest" | "added" | "longest" | "shortest" | "largest" | "smallest" | "name" | "game" | "best";
+export type Filters = { game: "any" | "unsorted" | number; date: "any" | "7" | "30" | "90" | "365"; length: "any" | "15" | "30" | "60" | "more"; favourites: boolean; review: boolean; tag: string | null; best: "any" | "3" | "4" | "5"; kind: "any" | "clips" | "recordings" };
+export const NO_FILTERS: Filters = { game: "any", date: "any", length: "any", favourites: false, review: false, tag: null, best: "any", kind: "any" };
 export type Toast = { id: number; text: string; tone: "ok" | "bad"; open?: () => void };
 /** What a page shows behind itself: a picture, and the clip it came from if it can play. */
 export type Scene = { src: string; clip?: Clip };
@@ -156,6 +156,7 @@ let toastId = 0;
 /** Tells you about a clip you just saved. Clicking it opens the clip, once the library has it. */
 function saved(s: SavedClip) {
   if (!s.path) return toast(s.error ?? "The clip could not be saved", "bad");
+  if (s.recording) return toast(`Recording saved: ${recordingLength(s.seconds)} of ${s.name === "Screen" ? "your screen" : s.name} (${bytes(s.bytes)})`, "ok", () => openMade(s.path!));
   toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`} (${bytes(s.bytes)})`, "ok", () => openMade(s.path!));
 }
 
@@ -252,9 +253,10 @@ export async function setInCollection(id: number, clipIds: number[], on: boolean
 
 // ---------------------------------------------------------------- derived data
 
-const SORTS: Record<Sort, (a: Clip, b: Clip) => number> = {
+const SORTS: Record<Exclude<Sort, "game">, (a: Clip, b: Clip) => number> = {
   newest: (a, b) => b.recordedAt - a.recordedAt,
   oldest: (a, b) => a.recordedAt - b.recordedAt,
+  added: (a, b) => b.addedAt - a.addedAt || b.recordedAt - a.recordedAt,
   longest: (a, b) => (b.duration ?? 0) - (a.duration ?? 0),
   shortest: (a, b) => (a.duration ?? Infinity) - (b.duration ?? Infinity),
   largest: (a, b) => b.size - a.size,
@@ -263,8 +265,18 @@ const SORTS: Record<Sort, (a: Clip, b: Clip) => number> = {
   best: (a, b) => (b.best ?? 0) - (a.best ?? 0) || b.recordedAt - a.recordedAt,
 };
 export const SORT_LABELS: Record<Sort, string> = {
-  newest: "Newest first", oldest: "Oldest first", longest: "Longest", shortest: "Shortest", largest: "Largest file", smallest: "Smallest file", name: "Name", best: "Most kills",
+  newest: "Newest first", oldest: "Oldest first", added: "Recently added", longest: "Longest", shortest: "Shortest", largest: "Largest file", smallest: "Smallest file", name: "Name", game: "Game", best: "Most kills",
 };
+
+/** Puts clips in the order chosen, in place. By game is A to Z, newest first within each, with unsorted clips last. */
+export function sortClips(clips: Clip[], sort: Sort, gameName: (id: number | null) => string) {
+  if (sort !== "game") return clips.sort(SORTS[sort] ?? SORTS.newest);
+  const name = (c: Clip) => (c.gameId == null ? null : gameName(c.gameId));
+  return clips.sort((a, b) => {
+    const [x, y] = [name(a), name(b)];
+    return (x == null ? 1 : 0) - (y == null ? 1 : 0) || (x ?? "").localeCompare(y ?? "", undefined, { sensitivity: "base" }) || b.recordedAt - a.recordedAt;
+  });
+}
 
 export function filterClips(clips: Clip[], query: string, f: Filters, gameName: (id: number | null) => string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -275,6 +287,7 @@ export function filterClips(clips: Clip[], query: string, f: Filters, gameName: 
     if (f.review && !c.needsReview) return false;
     if (f.tag && !c.tags.includes(f.tag)) return false;
     if (f.best !== "any" && (c.best ?? 0) < Number(f.best)) return false;
+    if (f.kind !== "any" && c.recording !== (f.kind === "recordings")) return false;
     if (c.recordedAt < since) return false;
     const d = c.duration ?? 0;
     if (f.length === "15" && d >= 15) return false;
@@ -297,7 +310,7 @@ export function useVisible(clips: Clip[]) {
   const query = useStore((s) => s.query), filters = useStore((s) => s.filters), sort = useStore((s) => s.prefs.sort);
   const games = useGameMap();
   return useMemo(
-    () => filterClips(clips, query, filters, (id) => (id == null ? "unsorted" : games.get(id)?.name ?? "")).sort(SORTS[sort]),
+    () => { const name = (id: number | null) => (id == null ? "unsorted" : games.get(id)?.name ?? ""); return sortClips(filterClips(clips, query, filters, name), sort, name); },
     [clips, query, filters, sort, games],
   );
 }

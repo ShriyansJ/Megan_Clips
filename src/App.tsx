@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { checkAccount, start, useStore, type Route } from "./lib/store";
 import { AccountPage } from "./pages/Account";
 import { AiProcessing, ImportQueue } from "./pages/Processing";
-import { ClipKeys, Clipping, ClipSettingsPage, SavedClips } from "./pages/Clipping";
+import { ClipKeys, Clipping, ClipSettingsPage, Recordings, SavedClips } from "./pages/Clipping";
 import { Clips, Favourites, Recent, Similar, Search, Timeline } from "./pages/Clips";
 import { Collections, CollectionPage } from "./pages/Collections";
 import { GameLibrary, GamePage } from "./pages/Games";
@@ -25,7 +25,7 @@ import { Screensaver } from "./ui/Screensaver";
 import { RecycleDialog } from "./ui/Recycle";
 import { RenameDialog } from "./ui/Rename";
 
-const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "clip-settings"]);
+const CLIPPING = new Set<Route["page"]>(["clipping", "clip-keys", "clip-saved", "recordings", "clip-settings"]);
 
 function Page({ route }: { route: Route }) {
   switch (route.page) {
@@ -33,6 +33,7 @@ function Page({ route }: { route: Route }) {
     case "clipping": return <Clipping />;
     case "clip-keys": return <ClipKeys />;
     case "clip-saved": return <SavedClips />;
+    case "recordings": return <Recordings />;
     case "clip-settings": return <ClipSettingsPage />;
     case "clips": return <Clips />;
     case "games": return <GameLibrary />;

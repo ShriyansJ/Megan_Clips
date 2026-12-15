@@ -7,6 +7,7 @@ export type Clip = {
   favourite: boolean; tags: string[]; cacheKey: string | null; indexState: JobStatus; aiState: JobStatus | "none";
   /** Kills in the best round, or null if this clip has not been looked at. `moments` are in seconds. */
   best: number | null; moments: number[];
+  /** In a folder called Recordings: a whole match rather than a moment. */ recording: boolean;
 };
 export type JobStatus = "queued" | "running" | "done" | "failed";
 export type Game = {
@@ -23,6 +24,7 @@ export type Settings = {
 };
 export type ClipSettings = {
   on: boolean; mode: "game" | "app" | "screen"; app: string | null; appTitle: string | null; screen: string | null; binds: Bind[];
+  /** Starts and stops a recording; empty when it has no keys. */ recordKeys: string;
   fps: number; height: number; /** The shape of saved clips: the game's own, or 16:9 by stretching, black bars or cropping. */ aspect: Aspect; quality: number; /** Mbps for 1080p60 after saving; 0 keeps clips as recorded. */ compress: number; sound: "everything" | "app" | "none"; mic: boolean; /** Windows' id for the microphone; null for its default. */ micDevice: string | null; /** Percent. */ micVolume: number; chime: boolean; notice: boolean; /** Saying "Megan, clip that" saves the last 30 seconds, if it's your voice. */ voice: boolean; keepRunning: boolean;
   folder: string | null; always: string[]; never: string[];
 };
@@ -31,7 +33,8 @@ export type Aspect = "game" | "stretch" | "fit" | "crop";
 export type Bind = { keys: string; seconds: number };
 export type ClipStatus = {
   state: "off" | "waiting" | "starting" | "clipping" | "problem"; name: string | null; exe: string | null; message: string | null; width: number; height: number;
-  encoder: string | null; /** Completely black for a while: usually exclusive fullscreen. */ black: boolean; soundTrouble: string | null; micTrouble: string | null; /** One for each hotkey. */ hotkeyTrouble: (string | null)[]; voice: VoiceStatus;
+  encoder: string | null; /** Completely black for a while: usually exclusive fullscreen. */ black: boolean; soundTrouble: string | null; micTrouble: string | null; /** One for each hotkey, then one for the recording hotkey. */ hotkeyTrouble: (string | null)[]; voice: VoiceStatus;
+  /** When the recording going on now began, in milliseconds since 1970. */ recordingSince: number | null; /** How big it is so far. */ recordingBytes: number;
 };
 /** Clipping by voice. `waiting` means it knows your voice and listens once something is being clipped. */
 export type VoiceStatus = {
@@ -41,7 +44,7 @@ export type VoiceStatus = {
 export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; /** In memory, then waiting on disk. */ bytes: number; disk: number };
 export type Mic = { id: string; name: string; default: boolean };
 export type ClipChoices = { apps: { title: string; exe: string; game: boolean }[]; screens: { id: string; width: number; height: number; primary: boolean }[]; mics: Mic[] };
-export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; error: string | null };
+export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; error: string | null; /** Started and stopped, rather than the last moments. */ recording: boolean };
 export type ModelState =
   | { state: "missing" } | { state: "downloading"; done: number; total: number }
   | { state: "ready"; device: string | null } | { state: "failed"; message: string };
