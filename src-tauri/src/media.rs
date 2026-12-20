@@ -24,12 +24,22 @@ pub struct Tools {
 }
 
 thread_local! {
-    static BACKGROUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What you asked for just now comes before library work, but after your game (BELOW_NORMAL).
+    static PRIORITY: std::cell::Cell<u32> = const { std::cell::Cell::new(0x0000_4000) };
 }
 
 /// Marks this thread as doing background work: its FFmpeg runs only when nothing else wants the processor.
 pub fn background_thread() {
-    BACKGROUND.with(|b| b.set(true));
+    PRIORITY.with(|p| p.set(0x0000_0040)); // IDLE
+}
+
+/// Runs `work` with FFmpeg at normal priority, for something short you're waiting for. Any lower, and a game using the
+/// whole processor can hold it up for as long as it likes.
+pub fn promptly<T>(work: impl FnOnce() -> T) -> T {
+    let before = PRIORITY.with(|p| p.replace(0x0000_0020)); // NORMAL
+    let result = work();
+    PRIORITY.with(|p| p.set(before));
+    result
 }
 
 pub fn command(exe: &Path) -> Command {
@@ -37,9 +47,7 @@ pub fn command(exe: &Path) -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // Library work yields to everything (IDLE); what you asked for just now still comes before it (BELOW_NORMAL).
-        let priority = if BACKGROUND.with(|b| b.get()) { 0x0000_0040 } else { 0x0000_4000 };
-        c.creation_flags(0x0800_0000 | priority); // CREATE_NO_WINDOW
+        c.creation_flags(0x0800_0000 | PRIORITY.with(|p| p.get())); // CREATE_NO_WINDOW
     }
     c.stdin(Stdio::null());
     c
@@ -67,16 +75,19 @@ pub fn find_tools(configured: Option<&str>) -> Option<Tools> {
             }
         }
     }
-    dirs.into_iter().find_map(|d| {
-        let (ffmpeg, ffprobe) = (d.join("ffmpeg.exe"), d.join("ffprobe.exe"));
-        if !ffmpeg.is_file() || !ffprobe.is_file() {
-            return None;
-        }
-        let out = command(&ffmpeg).arg("-version").output().ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let version = text.split_whitespace().nth(2)?.split('-').next()?.to_string();
-        Some(Tools { ffmpeg, ffprobe, version })
-    })
+    dirs.iter().find_map(|d| tools_in(d))
+}
+
+/// FFmpeg and ffprobe in this folder, if they're both there and run.
+pub fn tools_in(dir: &Path) -> Option<Tools> {
+    let (ffmpeg, ffprobe) = (dir.join("ffmpeg.exe"), dir.join("ffprobe.exe"));
+    if !ffmpeg.is_file() || !ffprobe.is_file() {
+        return None;
+    }
+    let out = command(&ffmpeg).arg("-version").output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let version = text.split_whitespace().nth(2)?.split('-').next()?.to_string();
+    Some(Tools { ffmpeg, ffprobe, version })
 }
 
 /// Runs to completion with a deadline so one broken file cannot hang a worker forever.

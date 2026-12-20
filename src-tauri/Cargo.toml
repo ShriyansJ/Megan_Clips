@@ -1,6 +1,6 @@
 [package]
 name = "megan"
-version = "1.2.17"
+version = "1.2.18"
 description = "MEGAN - personal AI-powered video clip library"
 edition = "2021"
 rust-version = "1.92"
@@ -36,6 +36,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 ort = { version = "=2.0.0-rc.15", features = ["directml"] }
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 ureq = "3"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

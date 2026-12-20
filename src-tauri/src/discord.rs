@@ -112,7 +112,7 @@ fn check_limit(limit_mb: u32) -> Result<u32> {
 
 fn source(core: &Core, id: i64, range: Option<(f64, f64)>) -> Result<(PathBuf, Probe, (f64, f64))> {
     let src = crate::db::clip_path(&core.db.lock(), id)?;
-    let tools = core.tools().context("FFmpeg is needed to make a copy for Discord, and wasn't found")?;
+    let tools = core.tools_to("make a copy for Discord")?;
     let probe = media::probe(&tools, &src)?;
     let (start, end) = range.map_or((0.0, probe.duration), |(s, e)| (s.max(0.0), e.min(probe.duration)));
     if end - start < 0.5 {
@@ -135,7 +135,7 @@ pub fn export(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u3
 pub fn make(core: &Arc<Core>, id: i64, range: Option<(f64, f64)>, limit_mb: u32, clipboard: bool) -> Result<Exported> {
     let limit_mb = check_limit(limit_mb)?;
     let (src, probe, (start, end)) = source(core, id, range)?;
-    let tools = core.tools().context("FFmpeg is needed to make a copy for Discord, and wasn't found")?;
+    let tools = core.tools_to("make a copy for Discord")?;
     let mut plan = plan(&probe, end - start, limit_mb);
     if !plan.fits {
         bail!("That's too long to look good in {limit_mb} MB. Trim it to {} or less, or choose a bigger size.", crate::recorder::length(plan.longest_seconds as u32));

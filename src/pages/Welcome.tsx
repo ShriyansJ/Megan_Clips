@@ -1,9 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { act, go, toast, useStore } from "../lib/store";
+import { act, go, toast } from "../lib/store";
 import { Eye } from "../ui/bits";
 import { Name } from "../ui/Brand";
+import { FfmpegCard } from "../ui/Ffmpeg";
 import { WindowControls } from "../ui/Shell";
 
 /** Pick one or more clips folders: Ctrl or Shift selects several. Returns whether any were added. */
@@ -27,7 +28,7 @@ async function makeClipsFolder() {
 }
 
 export function Welcome() {
-  const [busy, setBusy] = useState(false), ffmpeg = useStore((s) => s.info!.ffmpeg);
+  const [busy, setBusy] = useState(false);
   return (
     <div data-tauri-drag-region className="flex h-full flex-col">
       <div data-tauri-drag-region className="flex justify-end"><WindowControls /></div>
@@ -41,8 +42,8 @@ export function Welcome() {
             <button className="btn !h-12 !rounded-xl !px-5 text-[15px]" disabled={busy} onClick={async () => { setBusy(true); try { if (await makeClipsFolder()) go({ page: "clipping" }); } finally { setBusy(false); } }}><FolderPlus size={18} />Make a clips folder</button>
           </div>
           <p className="mt-4 text-muted">Keep your clips in more than one place? Hold <span className="font-medium text-text">Ctrl</span> to pick several folders at once. Folders on other drives can be added afterwards in Settings. No clips yet? Make a clips folder for the ones you save with your hotkeys.</p>
-          <p className="mt-3 text-faint">Your videos stay where they are. <Name /> never moves, renames or edits them, and nothing is uploaded.</p>
-          {!ffmpeg && <p className="mt-4 rounded-lg bg-warn/10 p-3 text-warn">FFmpeg wasn't found, and <Name /> needs it to read video. Run <span className="selectable font-medium">winget install Gyan.FFmpeg</span> in a terminal, then <button className="underline" onClick={() => void act("detect_ffmpeg")}>check again</button>.</p>}
+          <p className="mt-3 text-faint">Your videos stay where they are. <Name /> only renames or deletes one when you ask it to, and nothing is uploaded.</p>
+          <FfmpegCard className="mt-5" />
         </div>
       </div>
     </div>

@@ -499,6 +499,11 @@ pub fn quit(core: &Arc<Core>) {
     let _ = done.wait_timeout_while(lock(count), Duration::from_secs(600), |n| *n > 0);
 }
 
+/// MEGAN is closing, so nothing new should be started.
+pub fn quitting(core: &Core) -> bool {
+    core.recorder.quit.load(Ordering::Relaxed)
+}
+
 pub fn status(core: &Core) -> Status {
     lock(&core.recorder.status).clone()
 }
@@ -605,7 +610,7 @@ pub fn toggle_recording_in_background(core: &Arc<Core>) {
 }
 
 fn start_recording(core: &Arc<Core>) -> Result<()> {
-    core.tools().ok_or_else(|| anyhow!("FFmpeg is needed to save recordings, and wasn't found"))?;
+    core.tools_to("save recordings")?;
     let held = lock(&core.recorder.session).as_ref().map(Session::held);
     let held = held.ok_or_else(|| anyhow!("Nothing is being clipped right now. Turn on clipping and open a game, then record"))?;
     {
@@ -646,7 +651,7 @@ pub fn stop_recording(core: &Arc<Core>, why: Option<String>) {
     std::thread::spawn(move || save::recording_saved(&core, save::save_recording(&core, rec, Some(pending)), why));
 }
 
-/// A recording on its way to your clips folder. MEGAN doesn't close until it's there, or this is dropped for a problem.
+/// A clip or recording on its way to your clips folder. MEGAN doesn't close until it's there, or this is dropped for a problem.
 pub(crate) struct Pending(Arc<Core>);
 
 impl Pending {

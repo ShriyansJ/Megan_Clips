@@ -2,7 +2,7 @@
 use crate::ai::{clip, model, model::ModelState};
 use crate::db::{self, now_ms, Clip, Folder, Settings};
 use crate::state::{lock, Core, ScanState};
-use crate::{account, games, identity, library, media, queue, recorder, tray, updates};
+use crate::{account, ffmpeg, games, identity, library, media, queue, recorder, tray, updates};
 use anyhow::{anyhow, Context};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;

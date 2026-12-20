@@ -142,6 +142,7 @@ export async function start() {
     await listen("library", library);
     await listen<number[]>("clips", (e) => void patch(e.payload).catch(console.error));
     await listen<ClipStatus>("recorder", (e) => set({ clipping: e.payload }));
+    void call("watching", { id: null }).catch(console.error); // a reload closes the viewer without it saying so
     await listen<SavedClip>("clip-saved", (e) => saved(e.payload));
     await Promise.all([refreshInfo(), reload(), refreshQueue(), call<ClippingInfo>("clipping_info").then((i) => set({ clipping: i.status }))]);
     set({ ready: true });
@@ -156,8 +157,9 @@ let toastId = 0;
 /** Tells you about a clip you just saved. Clicking it opens the clip, once the library has it. */
 function saved(s: SavedClip) {
   if (!s.path) return toast(s.error ?? "The clip could not be saved", "bad");
-  if (s.recording) return toast(`Recording saved: ${recordingLength(s.seconds)} of ${s.name === "Screen" ? "your screen" : s.name} (${bytes(s.bytes)})`, "ok", () => openMade(s.path!));
-  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`} (${bytes(s.bytes)})`, "ok", () => openMade(s.path!));
+  const sized = s.shrinking ? "" : ` (${bytes(s.bytes)})`; // not its final size yet
+  if (s.recording) return toast(`Recording saved: ${recordingLength(s.seconds)} of ${s.name === "Screen" ? "your screen" : s.name}${sized}`, "ok", () => openMade(s.path!));
+  toast(`Saved the last ${clipLength(Math.round(s.seconds))}${s.name === "Screen" ? "" : ` of ${s.name}`}${sized}`, "ok", () => openMade(s.path!));
 }
 
 /** Opens a clip MEGAN just made, if the library has found it yet, on the page that lists what you've made. */

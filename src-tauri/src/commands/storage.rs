@@ -8,6 +8,8 @@ pub struct CacheInfo {
     playback: u64,
     database: u64,
     model: u64,
+    /// The one MEGAN downloaded; nothing if it uses yours.
+    ffmpeg: u64,
     disk_free: Option<u64>,
 }
 
@@ -24,6 +26,7 @@ pub fn cache_info(core: Ctx) -> Reply<CacheInfo> {
         playback: dir_size(&core.cache.join("proxies")),
         database: size("megan.db") + size("megan.db-wal"),
         model: dir_size(&core.data.join("models")),
+        ffmpeg: dir_size(&ffmpeg::dir(&core.data)),
         disk_free: root.and_then(|r| free_space(&r)),
     })
 }

@@ -45,13 +45,15 @@ export type VoiceStatus = {
 export type ClippingInfo = { status: ClipStatus; folder: string; startsWithWindows: boolean; held: number; /** In memory, then waiting on disk. */ bytes: number; disk: number };
 export type Mic = { id: string; name: string; default: boolean };
 export type ClipChoices = { apps: { title: string; exe: string; game: boolean }[]; screens: { id: string; width: number; height: number; primary: boolean }[]; mics: Mic[] };
-export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; error: string | null; /** Started and stopped, rather than the last moments. */ recording: boolean };
+export type SavedClip = { path: string | null; name: string; seconds: number; bytes: number; /** At full size for now, and about to be made smaller. */ shrinking: boolean; error: string | null; /** Started and stopped, rather than the last moments. */ recording: boolean };
 export type ModelState =
   | { state: "missing" } | { state: "downloading"; done: number; total: number }
   | { state: "ready"; device: string | null } | { state: "failed"; message: string };
+export type FfmpegSetup =
+  | { state: "idle" } | { state: "downloading"; done: number; total: number } | { state: "unpacking" } | { state: "failed"; message: string };
 export type AppInfo = {
   version: string; dataDir: string; cacheDir: string; folders: Folder[]; settings: Settings;
-  ffmpeg: { ffmpeg: string; version: string } | null; model: ModelState; modelName: string; ocrError: string | null;
+  ffmpeg: { ffmpeg: string; version: string } | null; /** Getting FFmpeg when this PC has none. */ ffmpegSetup: FfmpegSetup; model: ModelState; modelName: string; ocrError: string | null;
   scan: { running: boolean; found: number; error: string | null }; update: UpdateState; discord: DiscordState;
   /** Channels clips can be posted to. Their webhook links never leave the backend. */ discordChannels: DiscordChannel[];
 };
@@ -90,7 +92,10 @@ export type ClipDetail = {
   prediction: { gameId: number | null; confidence: number; evidence: Evidence[]; at: number } | null;
 };
 export type Match = { id: number; score: number; at: number; onScreen: boolean };
-export type CacheInfo = { thumbnails: number; playback: number; database: number; model: number; diskFree: number | null };
+export type CacheInfo = { thumbnails: number; playback: number; database: number; model: number; /** The FFmpeg MEGAN downloaded, if it did. */ ffmpeg: number; diskFree: number | null };
 
 export const call = <T = void>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 export const fileUrl = (path: string) => convertFileSrc(path);
+/** A clip's own video. A clip just saved is replaced by a smaller file of the same name, so its size is part of the address:
+ *  otherwise the window could mix what it remembers of one with the other. */
+export const clipUrl = (path: string, size: number) => `${convertFileSrc(path)}?v=${size}`;

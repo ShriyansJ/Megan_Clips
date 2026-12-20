@@ -20,6 +20,23 @@ struct Found {
     mtime: i64,
 }
 
+/// When a file last changed, as the library keeps it.
+fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+    meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
+}
+
+impl Found {
+    fn new(path: &Path, meta: &std::fs::Metadata) -> Self {
+        Self {
+            path: path.to_string_lossy().into_owned(),
+            name: path.file_stem().unwrap_or_default().to_string_lossy().trim().to_string(),
+            ext: path.extension().unwrap_or_default().to_string_lossy().to_lowercase(),
+            size: meta.len() as i64,
+            mtime: modified_ms(meta),
+        }
+    }
+}
+
 struct Known {
     id: i64,
     size: i64,
@@ -62,14 +79,7 @@ fn walk(root: &Path, skip: &Path) -> (Vec<Found>, bool) {
         if meta.len() == 0 {
             continue;
         }
-        let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
-        out.push(Found {
-            path: entry.path().to_string_lossy().into_owned(),
-            name: entry.path().file_stem().unwrap_or_default().to_string_lossy().trim().to_string(),
-            ext: entry.path().extension().unwrap_or_default().to_string_lossy().to_lowercase(),
-            size: meta.len() as i64,
-            mtime,
-        });
+        out.push(Found::new(entry.path(), &meta));
     }
     (out, complete)
 }
@@ -231,6 +241,110 @@ fn apply(core: &Core, folder_id: i64, found: &[Found], complete: bool) -> Result
     tx.execute("UPDATE folders SET last_scan_at=?2 WHERE id=?1", params![folder_id, now_ms()])?;
     tx.commit()?;
     Ok((added, changed, gone))
+}
+
+// ---------------------------------------------------------------- clips MEGAN has just saved
+
+/// Adds a clip MEGAN has just put in your clips folder straight away, without looking through every folder for it.
+pub fn add_saved(core: &Core, path: &Path) -> Result<i64> {
+    let _scan = lock(&core.scan_lock);
+    let folder = db::folders(&core.db.lock())?
+        .into_iter()
+        .filter(|f| f.enabled && crate::recorder::is_inside(path, Path::new(&f.path)))
+        .max_by_key(|f| f.path.len())
+        .context("its folder isn't in the library")?;
+    // Spelled the way a scan would, or the next one would take it for another file.
+    let root = Path::new(&folder.path);
+    let path = root.join(path.components().skip(root.components().count()).collect::<PathBuf>());
+    let found = Found::new(&path, &std::fs::metadata(&path)?);
+    apply(core, folder.id, std::slice::from_ref(&found), false)?;
+    let id = core.db.lock().query_row("SELECT id FROM clips WHERE path=?1", [&found.path], |r| r.get(0))?;
+    core.clip_changed(id);
+    Ok(id)
+}
+
+/// How long to keep trying to put a smaller copy in place while something has the clip open.
+const SWAP_WITHIN: Duration = Duration::from_secs(60 * 60);
+
+/// Puts `small`, a smaller copy of a clip that was `full` bytes, in its place. The library sees the same clip, so its
+/// thumbnail, game, tags and highlights all stay. It waits while you're watching the clip or something is reading it,
+/// follows it if you rename it, and does nothing if you've deleted it.
+pub fn put_smaller(core: &Core, id: i64, full: u64, small: &Path, probe: &crate::media::Probe) -> Result<()> {
+    let started = Instant::now();
+    let mut beside: Option<PathBuf> = None; // a copy on the clip's own drive, if that isn't the one MEGAN's cache is on
+    let result = loop {
+        if crate::recorder::quitting(core) {
+            break Ok(());
+        }
+        let outcome = if core.is_watched(id) {
+            Ok(Swap::Busy("it's being watched".into()))
+        } else {
+            let _scan = lock(&core.scan_lock); // so a scan can't see it half-done
+            let conn = core.db.lock();
+            swap(&conn, id, full, beside.as_deref().unwrap_or(small), probe)
+        };
+        match outcome {
+            Ok(Swap::Done(bytes)) => {
+                tracing::info!("clip {id} made smaller: {} KB to {} KB", full / 1024, bytes / 1024);
+                core.clip_changed(id);
+                return Ok(());
+            }
+            Ok(Swap::Gone) => {
+                tracing::info!("clip {id} was deleted or changed while it was being made smaller, so it's left alone");
+                break Ok(());
+            }
+            // Moving a file only works within a drive. Copied here, outside the locks, since it can be gigabytes.
+            Ok(Swap::OtherDrive) if beside.is_none() => {
+                let path = match db::clip_path(&core.db.lock(), id) {
+                    Ok(path) => path,
+                    Err(_) => break Ok(()),
+                };
+                let part = path.with_extension("part.mp4");
+                let copied = std::fs::copy(small, &part);
+                beside = Some(part);
+                if let Err(e) = copied {
+                    break Err(anyhow!(e).context("the smaller copy couldn't be put beside it"));
+                }
+            }
+            Ok(Swap::OtherDrive) => break Err(anyhow!("it's on another drive now")),
+            Ok(Swap::Busy(why)) if started.elapsed() > SWAP_WITHIN => break Err(anyhow!("it was in use: {why}")),
+            Ok(Swap::Busy(why)) => {
+                tracing::debug!("waiting to replace clip {id}: {why}");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            Err(e) => break Err(e),
+        }
+    };
+    if let Some(part) = beside {
+        let _ = std::fs::remove_file(part); // only ever our own copy
+    }
+    result
+}
+
+#[derive(Debug)]
+enum Swap {
+    Done(u64),
+    Gone,
+    Busy(String),
+    OtherDrive,
+}
+
+fn swap(conn: &rusqlite::Connection, id: i64, full: u64, small: &Path, probe: &crate::media::Probe) -> Result<Swap> {
+    let row = conn.query_row("SELECT path FROM clips WHERE id=?1 AND missing=0", [id], |r| r.get::<_, String>(0)).optional()?;
+    let Some(path) = row.map(PathBuf::from) else { return Ok(Swap::Gone) };
+    let Ok(was) = std::fs::metadata(&path) else { return Ok(Swap::Gone) };
+    if was.len() != full {
+        return Ok(Swap::Gone); // no longer the file the copy was made from
+    }
+    // The same date, so it sorts in the same place.
+    std::fs::File::options().write(true).open(small)?.set_modified(was.modified()?)?;
+    if let Err(e) = std::fs::rename(small, &path) {
+        return Ok(if e.raw_os_error() == Some(17) { Swap::OtherDrive } else { Swap::Busy(e.to_string()) });
+    }
+    let now = std::fs::metadata(&path)?;
+    conn.execute("UPDATE clips SET size=?2,mtime=?3 WHERE id=?1", params![id, now.len() as i64, modified_ms(&now)])?;
+    conn.execute("UPDATE clip_metadata SET video_codec=?2,bitrate=?3 WHERE clip_id=?1", params![id, probe.video_codec, probe.bitrate])?;
+    Ok(Swap::Done(now.len()))
 }
 
 /// Re-queues clips whose generated images have gone missing, e.g. after a restore or a cleared cache.
@@ -411,6 +525,58 @@ mod tests {
         let _ = upper;
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_smaller_copy_takes_a_clips_place_without_the_library_noticing() {
+        let dir = std::env::temp_dir().join(format!("megan-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = db::Db::open(&dir.join("test.db")).unwrap();
+        let conn = db.lock();
+        let (clip, small) = (dir.join("Ace.mp4"), dir.join("small.mp4"));
+        let probe = crate::media::Probe { video_codec: "hevc".into(), bitrate: Some(6), ..Default::default() };
+        let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+        let write = |p: &Path, bytes: &[u8]| std::fs::write(p, bytes).unwrap();
+        write(&clip, b"full size");
+        std::fs::File::options().write(true).open(&clip).unwrap().set_modified(old).unwrap();
+        let found = Found::new(&clip, &std::fs::metadata(&clip).unwrap());
+        conn.execute("INSERT INTO clips(path,name,ext,size,mtime,added_at) VALUES(?1,'Ace','mp4',?2,?3,0)", params![found.path, found.size, found.mtime]).unwrap();
+        let id = conn.last_insert_rowid();
+        conn.execute("INSERT INTO clip_metadata(clip_id,video_codec,bitrate) VALUES(?1,'h264',20)", [id]).unwrap();
+
+        // The file isn't the one the copy was made from any more.
+        write(&small, b"small");
+        assert!(matches!(swap(&conn, id, 4, &small, &probe).unwrap(), Swap::Gone));
+        // FFmpeg has it open, which Windows won't move a file over.
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _reading = std::fs::File::options().read(true).share_mode(1).open(&clip).unwrap();
+            assert!(matches!(swap(&conn, id, 9, &small, &probe).unwrap(), Swap::Busy(_)));
+            assert_eq!(std::fs::read(&clip).unwrap(), b"full size");
+        }
+        // Renamed meanwhile: the copy goes to the new name, and the old one doesn't come back.
+        let renamed = dir.join("Ace on Bind.mp4");
+        std::fs::rename(&clip, &renamed).unwrap();
+        conn.execute("UPDATE clips SET path=?2 WHERE id=?1", params![id, renamed.to_string_lossy()]).unwrap();
+        assert!(matches!(swap(&conn, id, 9, &small, &probe).unwrap(), Swap::Done(5)));
+        assert_eq!(std::fs::read(&renamed).unwrap(), b"small");
+        assert!(!clip.exists() && !small.exists());
+        // What a scan compares is what's on disk, and the date is the original's.
+        let after = Found::new(&renamed, &std::fs::metadata(&renamed).unwrap());
+        let row: (i64, i64, String) = conn.query_row("SELECT size,mtime,video_codec FROM clips JOIN clip_metadata ON clip_id=id", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(row, (after.size, after.mtime, "hevc".into()));
+        assert_eq!(after.mtime, found.mtime);
+
+        // Deleted meanwhile: it stays deleted.
+        write(&small, b"tiny");
+        std::fs::remove_file(&renamed).unwrap();
+        assert!(matches!(swap(&conn, id, 5, &small, &probe).unwrap(), Swap::Gone));
+        assert!(!renamed.exists());
+        drop(conn);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn recognises_clips_and_skips_unfinished_files() {
         assert!(is_clip(Path::new("a/B.MP4")));

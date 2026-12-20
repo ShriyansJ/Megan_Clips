@@ -1,12 +1,12 @@
 //! Shared application state and the events the interface listens to.
 use crate::ai::{classify::GameModel, clip::Clip, model, model::ModelState};
 use crate::db::{Db, Settings};
-use crate::media::{self, Tools};
+use crate::media::Tools;
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -45,6 +45,8 @@ pub struct Core {
     pub model: Mutex<ModelState>,
     pub ocr_error: Mutex<Option<String>>,
     pub cancel_download: AtomicBool,
+    pub ffmpeg_setup: Mutex<crate::ffmpeg::Setup>,
+    pub cancel_ffmpeg: AtomicBool,
     pub scan: Mutex<ScanState>,
     pub scan_lock: Mutex<()>,
     pub watcher: Mutex<Option<notify::RecommendedWatcher>>,
@@ -58,6 +60,8 @@ pub struct Core {
     pub signed_in: AtomicBool,
     pub updates: crate::updates::Updates,
     pub presence: crate::presence::Presence,
+    /// The clip open in the viewer, or 0. Its file isn't replaced meanwhile.
+    pub watching: AtomicI64,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -74,7 +78,7 @@ impl Core {
         std::fs::create_dir_all(data.join("artwork"))?;
         let db = Db::open(&data.join("megan.db"))?;
         let settings = Settings::load(&db.lock());
-        let tools = media::find_tools(settings.ffmpeg_dir.as_deref());
+        let tools = crate::ffmpeg::find(&data, settings.ffmpeg_dir.as_deref());
         let model = if model::installed(&data) { ModelState::Ready { device: None } } else { ModelState::Missing };
         Ok(Arc::new(Self {
             app,
@@ -88,6 +92,8 @@ impl Core {
             model: Mutex::new(model),
             ocr_error: Mutex::new(None),
             cancel_download: AtomicBool::new(false),
+            ffmpeg_setup: Mutex::default(),
+            cancel_ffmpeg: AtomicBool::new(false),
             scan: Mutex::default(),
             scan_lock: Mutex::new(()),
             watcher: Mutex::new(None),
@@ -100,6 +106,7 @@ impl Core {
             signed_in: AtomicBool::new(false),
             updates: Default::default(),
             presence: Default::default(),
+            watching: AtomicI64::new(0),
         }))
     }
 
@@ -109,6 +116,22 @@ impl Core {
 
     pub fn tools(&self) -> Option<Tools> {
         self.tools.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Whether this clip is open in the viewer. Closing the window takes the viewer with it.
+    pub fn is_watched(&self, id: i64) -> bool {
+        self.watching.load(Ordering::Relaxed) == id && self.app.get_webview_window("main").is_some()
+    }
+
+    /// FFmpeg, or why you can't `what` without it just now.
+    pub fn tools_to(&self, what: &str) -> Result<Tools> {
+        self.tools().ok_or_else(|| {
+            if lock(&self.ffmpeg_setup).working() {
+                anyhow::anyhow!("Still getting FFmpeg. Try again in a minute") // short enough for the corner card
+            } else {
+                anyhow::anyhow!("FFmpeg is needed to {what}, and isn't set up. Set it up in Settings, under AI and processing")
+            }
+        })
     }
 
     pub fn model_ready(&self) -> bool {

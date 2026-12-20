@@ -1,6 +1,6 @@
 import { Check, CircleAlert, Heart, HelpCircle } from "lucide-react";
 import { memo, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { fileUrl, type Clip } from "../lib/api";
+import { clipUrl, fileUrl, type Clip } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, date } from "../lib/format";
 import { openViewer, select, setFavourite, useGameMap, useStore } from "../lib/store";
 import { Dot, gameColour } from "./bits";
@@ -47,15 +47,15 @@ export const RecChip = ({ className = "" }: { className?: string }) => (
 );
 
 /** A muted, looping player that lets go of the file as soon as it is gone. `scrub`, a share of the clip, moves it there. */
-export function Preview({ path, from, onFail, scrub }: { path: string; from: number; onFail: () => void; scrub?: number | null }) {
+export function Preview({ path, size, from, onFail, scrub }: { path: string; size: number; from: number; onFail: () => void; scrub?: number | null }) {
   const [playing, setPlaying] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current!;
-    v.src = fileUrl(path);
+    v.src = clipUrl(path, size);
     v.currentTime = from;
     return () => { v.removeAttribute("src"); v.load(); };
-  }, [path, from]);
+  }, [path, size, from]);
   useEffect(() => {
     const v = ref.current!;
     if (scrub != null && v.duration && !v.seeking) v.currentTime = scrub * v.duration;
@@ -102,7 +102,7 @@ export function ClipMedia({ clip }: { clip: Clip }) {
         : <div className="grid size-full place-items-center text-xs text-faint">
             {clip.indexState === "failed" ? <span className="flex items-center gap-1.5 text-bad"><CircleAlert size={14} />Could not be read</span> : clip.indexState === "running" ? "Reading clip…" : "Waiting for thumbnail"}
           </div>}
-      {live && <Preview path={clip.path} from={previewFrom(clip)} onFail={() => setNoVideo(true)} scrub={scrub} />}
+      {live && <Preview path={clip.path} size={clip.size} from={previewFrom(clip)} onFail={() => setNoVideo(true)} scrub={scrub} />}
       {over && noVideo && key && scrub == null && <div className="strip-anim absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")` }} />}
       {scrub != null && key && (moving || !live) && (
         <div className="absolute inset-0" style={{ backgroundImage: `url("${stripUrl(cache, key)}")`, backgroundSize: `${STRIP_FRAMES * 100}% 100%`, backgroundPosition: `${(frame / (STRIP_FRAMES - 1)) * 100}% 50%` }} />

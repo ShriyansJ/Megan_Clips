@@ -12,9 +12,10 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.17_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
-   and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg: run
-   `winget install Gyan.FFmpeg` in a terminal (or point to your own copy in **Settings**).
+1. **Install it.** Download `MEGAN_1.2.18_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+   and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
+   video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
+   yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
    you: it's the only way back in if you forget your password. The account is kept on this PC and never uploaded. Tick
    **Keep me signed in** if you don't want to type your password each time.
@@ -35,8 +36,9 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    | **Alt+F11** | 1 minute |
    | **Alt+F12** | 2 minutes |
 
-   A small "Clip saved" notice appears, and the clip lands in `Videos\MEGAN Clips` and in **Saved Clips**. Clips are
-   compressed automatically so they take about a third of the space.
+   A small "Clip saved" notice appears, and within a second or two the clip is in `Videos\MEGAN Clips` and in **Saved
+   Clips**, ready to watch. It's then compressed in the background so it takes about a third of the space, and the
+   smaller file takes its place.
 
    **Record a whole match.** Press **Alt+F7** (or **Start recording** on the Recorder page, or in the tray menu) and
    MEGAN keeps everything from then on until you press it again, however long, showing the time and size as it goes. The
@@ -72,7 +74,8 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    and press **Delete**. MEGAN asks first, then moves them to the Windows Recycle Bin, never deleting anything outright.
    Put a clip back from the Recycle Bin and it returns to MEGAN with its tags, favourites and collections.
 9. **Keep it running.** Closing the window while clipping is on keeps MEGAN in the tray by the clock, so the hotkeys
-   still work. Right-click the tray icon to save a clip or quit.
+   still work. Right-click the tray icon to save a clip or quit. **Settings → General → Start with Windows** opens MEGAN
+   when you turn your PC on, quietly by the clock if clipping is on.
 10. **Stay up to date.** When you open MEGAN and a new version is out, it updates itself: it closes for a moment and opens
     again, with your library and settings as they were. It never does this while a game is open. A version that comes
     out while MEGAN is open shows in the sidebar; click **Update** or just open MEGAN next time. Settings → General →
@@ -153,6 +156,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | Commands | `src-tauri/src/commands/` | Everything the interface can ask for, a file for each area. Runs off the window's thread. |
 | Library | `library.rs` | Scans folders, notices new, changed, moved and deleted files, and watches for recordings. |
 | Media | `media.rs` | FFmpeg: details, thumbnails, filmstrips, and playback copies for formats Windows can't play. |
+| FFmpeg | `ffmpeg.rs` | Downloads one fixed FFmpeg build from GitHub if the PC has none, and checks its SHA-256 before using it. |
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
 | Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
 | Queue | `queue.rs` | Background jobs, stored in SQLite so they survive closing the app or a crash. |

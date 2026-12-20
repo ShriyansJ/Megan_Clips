@@ -2,10 +2,11 @@ import { ChevronRight, Play } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { fileUrl, type Clip } from "../lib/api";
 import { ago, bestLabel, bytes, clock, footage, plural } from "../lib/format";
-import { go, openSettings, openViewer, useGameStats, useStore } from "../lib/store";
+import { go, openViewer, useGameStats, useStore } from "../lib/store";
 import { SelectionBar } from "../ui/Actions";
 import { Bar, Empty, Eye, gameColour } from "../ui/bits";
 import { ClipCard, Fav, GameLabel, thumbUrl, useTitle } from "../ui/ClipCard";
+import { FfmpegCard } from "../ui/Ffmpeg";
 import { PHOTOS, PhotosViewer, SHARP } from "../ui/Photos";
 import { useClipScene } from "../ui/Scene";
 import { GameTile, isDesktop } from "./Games";
@@ -138,15 +139,15 @@ export function Overview() {
 function Progress() {
   const q = useStore((s) => s.queue), info = useStore((s) => s.info!);
   if (!q) return null;
-  const line = (text: ReactNode, action: string, to: "ai" | "import" | "settings", value?: number, busy = false) => (
+  const line = (text: ReactNode, action: string, to: "ai" | "import", value?: number, busy = false) => (
     <section aria-label="Processing" className="mt-6 flex items-center gap-4 rounded-xl border border-line bg-panel px-4 py-3">
       <Eye size={30} busy={busy} className="shrink-0" />
       <div className="num min-w-0 flex-1"><p>{text}</p>{value != null && <div className="mt-2 max-w-xl"><Bar label="Progress" value={value} /></div>}</div>
-      <button className="btn" onClick={() => (to === "settings" ? openSettings("processing") : go({ page: to }))}>{action}</button>
+      <button className="btn" onClick={() => go({ page: to })}>{action}</button>
     </section>
   );
   const indexing = q.index.queued + q.index.running, thinking = q.classify.queued + q.classify.running, paused = info.settings.paused;
-  if (!info.ffmpeg) return line("FFmpeg wasn't found, so thumbnails and details can't be read.", "Fix in Settings", "settings");
+  if (!info.ffmpeg) return <FfmpegCard className="mt-6" />;
   if (indexing) return line(`${paused ? "Import paused" : "Importing"}: ${q.index.done.toLocaleString()} of ${plural(q.discovered, "clip")} ready`, "View queue", "import", q.index.done / q.discovered, !paused);
   if (thinking && info.model.state === "ready") return line(`${paused ? "AI paused" : "Recognising games"}: ${q.classify.done.toLocaleString()} of ${plural(q.classify.done + thinking, "clip")} analysed`, "View progress", "ai", q.classify.done / (q.classify.done + thinking), !paused);
   if (info.model.state === "downloading") return line("Downloading the AI model", "View", "ai", info.model.done / info.model.total, true);

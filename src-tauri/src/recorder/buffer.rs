@@ -103,7 +103,9 @@ impl Spill {
         self.open = None;
         let Some(dir) = &self.dir else { return };
         let path = dir.join(format!("{}-{}.{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed), self.kind));
-        let opened = File::options().read(true).write(true).create_new(true).open(&path).and_then(|w| Ok((w.try_clone()?, w)));
+        // Opened a second time for reading, not cloned: a clone shares its position with the writer, and on Windows reading
+        // moves it, so saving a clip would send what's recorded next to the wrong place in the file.
+        let opened = File::options().write(true).create_new(true).open(&path).and_then(|w| Ok((File::open(&path)?, w)));
         match opened {
             Ok((file, w)) => self.open = Some((Arc::new(Piece { path, file }), BufWriter::with_capacity(256 << 10, w), 0)),
             Err(e) => {
@@ -592,5 +594,35 @@ mod tests {
         assert!(!dir.join("scratch").join("sound.pcm").exists(), "the scratch sound is cleaned up");
         drop((clip, b));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn saving_a_clip_leaves_the_recording_after_it_whole() {
+        let dir = std::env::temp_dir().join(format!("megan-buffer-{}", std::process::id()));
+        let mut b = Buffer::new(0, 10, 100).on_disk(&dir);
+        let data = |n: i64| vec![n as u8; 150_000 + n as usize]; // enough that some reaches the file between taking and reading
+        let (mut wrong, mut taken) = (Vec::new(), None::<(i64, Clip)>);
+        for n in 0..60 {
+            b.push_frame(Frame { n, key: n % 10 == 0, data: data(n).into() });
+            b.push_sound(0, n * SECOND / 10, vec![n as i16; 9600]);
+            // Each clip is read back a few frames after it's taken, as the recording carries on into the same files.
+            if n % 7 == 3 {
+                if let Some((last, clip)) = taken.take() {
+                    let mut picture = Vec::new();
+                    let read = clip.write_picture(&mut picture);
+                    let sound = clip.mix().map(|s| s.chunks(9600).enumerate().all(|(i, c)| c.iter().all(|v| *v == i as i16)));
+                    if read.is_err() || picture != (0..=last).flat_map(data).collect::<Vec<u8>>() || !matches!(sound, Ok(true)) {
+                        wrong.push(last);
+                    }
+                }
+            }
+            if n % 7 == 6 {
+                taken = b.take(100).map(|c| (n, c));
+            }
+        }
+        drop(taken);
+        drop(b);
+        let _ = std::fs::remove_dir_all(&dir); // only ever this test's own files
+        assert!(wrong.is_empty(), "clips taken at frames {wrong:?} didn't hold what was recorded");
     }
 }

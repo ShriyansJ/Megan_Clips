@@ -161,7 +161,7 @@ export function Backdrop() {
       {layers.map((s, i) => (
         <div key={s.src} className="absolute inset-0 animate-[fade_0.6s_ease-out]">
           <img src={s.src} alt="" className="absolute inset-0 size-full object-cover" />
-          {live && s.clip && i === layers.length - 1 && <Preview path={s.clip.path} from={previewFrom(s.clip)} onFail={() => {}} />}
+          {live && s.clip && i === layers.length - 1 && <Preview path={s.clip.path} size={s.clip.size} from={previewFrom(s.clip)} onFail={() => {}} />}
         </div>
       ))}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(16_11_11/.82),rgb(16_11_11/.45)_45%,rgb(16_11_11/.1)_80%),linear-gradient(to_bottom,rgb(16_11_11/.66),transparent_20%),linear-gradient(to_top,rgb(16_11_11/.75),transparent_60%)]" />

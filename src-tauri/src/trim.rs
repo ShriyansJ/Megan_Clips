@@ -2,7 +2,7 @@
 use crate::recorder::{self, compress};
 use crate::state::Core;
 use crate::{db, library, media};
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ pub const SHORTEST: f64 = 0.5;
 
 pub fn trim(core: &Arc<Core>, id: i64, start: f64, end: f64) -> Result<PathBuf> {
     let src = db::clip_path(&core.db.lock(), id)?;
-    let tools = core.tools().context("FFmpeg is needed to trim clips, and wasn't found")?;
+    let tools = core.tools_to("trim clips")?;
     let before = media::probe(&tools, &src)?;
     let (start, end) = (start.max(0.0), end.min(before.duration));
     if !(end - start >= SHORTEST) {

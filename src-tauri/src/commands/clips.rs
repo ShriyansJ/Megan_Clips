@@ -6,6 +6,12 @@ pub fn list_clips(core: Ctx, ids: Option<Vec<i64>>) -> Reply<Vec<Clip>> {
     Ok(db::clips(&core.db.lock(), ids.as_deref())?)
 }
 
+/// Which clip the viewer has open, if any, so its file isn't replaced while it plays.
+#[tauri::command(async)]
+pub fn watching(core: Ctx, id: Option<i64>) {
+    core.watching.store(id.unwrap_or(0), Ordering::Relaxed);
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipDetail {

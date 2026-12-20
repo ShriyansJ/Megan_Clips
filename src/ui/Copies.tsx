@@ -142,7 +142,7 @@ export function CopiesReport() {
           <ul className="mt-1 ml-6 list-disc text-xs">{b.problems.map(([name, why]) => <li key={name} className="break-all">{name}: {why}</li>)}</ul>
         </div>
       )}
-      {b.done > 0 && <p className="mt-4 rounded-lg bg-white/[0.04] px-3 py-2.5 text-muted">Watch a few copies first. If you're happy with them, delete the originals in File Explorer to free up the space, or keep both. <Name /> never deletes videos itself.{!b.inLibrary && " If you delete the originals, add the copies to your library so the clips stay here."}</p>}
+      {b.done > 0 && <p className="mt-4 rounded-lg bg-white/[0.04] px-3 py-2.5 text-muted">Watch a few copies first. If you're happy with them, move the originals to the Recycle Bin to free up the space: point at a clip and click the bin, or select several and press Delete. Or keep both.{!b.inLibrary && " If you delete the originals, add the copies to your library so the clips stay here."}</p>}
       {b.done > 0 && <p className="mt-3 text-xs text-faint">To find them again later, open Storage Manager, or right-click a clip and choose Show smaller copy.</p>}
     </Dialog>
   );

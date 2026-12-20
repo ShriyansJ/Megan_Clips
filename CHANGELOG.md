@@ -2,6 +2,16 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.2.18 · 2026-12-20
+
+Clips show up within a second or two, and clips saved close together no longer come out damaged.
+
+- Clips and recordings appear in your library straight after you save them, with a thumbnail moments later, even while you're still in your game. They're full size at first, then made smaller in the background. You can watch, rename or delete them meanwhile.
+- Fixed clips that could be damaged, or fail to save, when you'd saved another one shortly before.
+- MEGAN now downloads FFmpeg by itself if you don't have it (about 120 MB), so there's nothing to install by hand. If you have your own copy, it uses that.
+- Start with Windows is now in Settings → General too, as well as in Clip Settings.
+- On the Storage page, move large files and duplicates to the Recycle Bin with the bin button beside each one.
+
 ## 1.2.17 · 2026-12-15
 
 Fixes MEGAN getting stuck on its loading screen, and updates that stopped with "Insufficient permissions to close MEGAN".
@@ -39,7 +49,7 @@ If you chose your own app picture in Settings, you keep it.
 
 Show what you're clipping on your Discord profile.
 
-- Turn on Settings ? General ? Show on my Discord profile. While MEGAN clips a game, your profile shows which game, how long you've played and how many clips you've saved. While you record, it says so.
+- Turn on Settings → General → Show on my Discord profile. While MEGAN clips a game, your profile shows which game, how long you've played and how many clips you've saved. While you record, it says so.
 - It goes from your profile as soon as clipping stops, you turn it off, or MEGAN closes. It never names apps such as your browser or chats.
 - MEGAN only talks to the Discord app on your PC. Nothing else is shared.
 

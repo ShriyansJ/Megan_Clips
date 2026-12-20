@@ -7,7 +7,8 @@ import { act, go, saveClipSettings as save, useStore } from "../lib/store";
 import { Bar, Empty, MenuItem, PageHead, Popover, Select, Switch } from "../ui/bits";
 import { Name } from "../ui/Brand";
 import { ClipPage } from "./Clips";
-import { Group, Line } from "./Settings";
+import { FfmpegButton, useFfmpegSetup } from "../ui/Ffmpeg";
+import { Group, Line, StartWithWindows } from "./Settings";
 
 /** Any length in between can be typed in. The same limits as the recorder. */
 const MIN_SECONDS = 5, MAX_SECONDS = 600;
@@ -94,7 +95,7 @@ function Preview({ live }: { live: boolean }) {
 }
 
 function Now({ info }: { info: ClippingInfo | null }) {
-  const clip = useStore((s) => s.info!.settings.clip), ffmpeg = useStore((s) => s.info!.ffmpeg), status = useStore((s) => s.clipping);
+  const clip = useStore((s) => s.info!.settings.clip), ffmpeg = useStore((s) => s.info!.ffmpeg), gettingFfmpeg = useFfmpegSetup()?.working, status = useStore((s) => s.clipping);
   const state = status?.state ?? "off", live = state === "clipping", most = longest(clip), recording = useRecordingTime(), recorded = status?.recordingBytes ?? 0;
   const waiting = clip.mode === "app" ? `Waiting for ${status?.name ?? "your app"}` : clip.mode === "screen" ? "Waiting for a screen" : "Waiting for a game";
   const title = recording != null ? `Recording ${clippedName(status)}` : { off: "Clipping is off", waiting, starting: `Starting on ${clippedName(status)}`, clipping: `Clipping ${clippedName(status)}`, problem: `Can't clip ${clippedName(status)}` }[state];
@@ -122,7 +123,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
         <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{recording != null ? recText : text}</p>
         {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in exclusive fullscreen, Windows can't see it: switch to borderless or windowed in its video settings.</p>}
         {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{t}.{t!.startsWith("Your chosen") ? "" : " Trying again."}</p>)}
-        {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />Clips can't be saved without FFmpeg. Set it up in Settings.</p>}
+        {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{gettingFfmpeg ? "Clips can be saved in a minute, once FFmpeg has finished downloading." : "Clips can't be saved without FFmpeg."} <FfmpegButton /></p>}
         {clip.on ? <>
           <p className="mt-5 mb-2 text-faint">Save the last</p>
           <div className="flex flex-wrap gap-2">
@@ -490,7 +491,7 @@ export function ClipSettingsPage() {
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Video">
           <Line label="Compress saved clips" hint={clip.compress
-            ? `Each clip is made smaller on your graphics card straight after it's saved: about ${bytes(perSecond(clip, w, h, clip.compress) * 60)} a minute instead of ${bytes(perSecond(clip, w, h) * 60)}. It takes a few seconds, then the clip appears.`
+            ? `Each clip is made smaller on your graphics card straight after it's saved: about ${bytes(perSecond(clip, w, h, clip.compress) * 60)} a minute instead of ${bytes(perSecond(clip, w, h) * 60)}. You can watch it straight away, at full size until that's done.`
             : `Clips are kept exactly as recorded, about ${bytes(perSecond(clip, w, h) * 60)} a minute.`}>
             <Select label="Compress saved clips" value={clip.compress} options={[{ value: 0, label: "Off" }, { value: 10, label: "A little" }, { value: 6, label: "Standard" }, { value: 4, label: "A lot" }]} onChange={(compress) => void save({ compress })} className="w-36" />
           </Line>
@@ -517,7 +518,7 @@ export function ClipSettingsPage() {
         </Group>
         <Group title="While you play">
           <Line label="Keep clipping when the window is closed" hint={<><Name /> moves to the icons by the clock and frees most of its memory. Right-click it there to save a clip or quit.</>}><Switch label="Keep clipping when the window is closed" on={clip.keepRunning} onChange={(keepRunning) => void save({ keepRunning })} /></Line>
-          <Line label="Start with Windows" hint="Opens quietly by the clock, ready for your first game."><Switch label="Start with Windows" on={!!info?.startsWithWindows} onChange={(on) => void act("set_start_with_windows", { on }).then(load)} /></Line>
+          <StartWithWindows />
         </Group>
       </div>
     </div>

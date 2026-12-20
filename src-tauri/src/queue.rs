@@ -79,7 +79,8 @@ pub(crate) fn background() {
 
 fn claim(core: &Core) -> Result<Option<Job>> {
     // A game, or anything filling the screen, needs the processor, graphics card and disk more than the library does.
-    // Thumbnails wait too: the clip is safe on disk and is sorted the moment you stop playing. Unless you'd rather not wait.
+    // Thumbnails wait too: the clip is safe on disk and is sorted the moment you stop playing. Unless you'd rather not wait,
+    // and except for a clip you've just saved, which `index_now` reads straight away.
     if crate::recorder::library_should_wait(core) {
         return Ok(None);
     }
@@ -102,6 +103,24 @@ fn claim(core: &Core) -> Result<Option<Job>> {
         Ok(j)
     })
     .transpose()
+}
+
+/// Reads a clip you've just saved straight away, on this thread, rather than when its turn comes or your game ends.
+pub fn index_now(core: &Core, id: i64) {
+    let job = {
+        let conn = core.db.lock();
+        conn.query_row(
+            "UPDATE jobs SET status='running', attempts=attempts+1, started_at=?1, error=NULL
+             WHERE clip_id=?2 AND kind='index' AND status='queued' RETURNING id",
+            params![now_ms(), id],
+            |r| r.get(0),
+        )
+        .and_then(|job| Ok(Job { id: job, clip_id: id, kind: "index".into(), path: conn.query_row("SELECT path FROM clips WHERE id=?1", [id], |r| r.get(0))? }))
+    };
+    let Ok(job) = job else { return }; // a worker got there first
+    core.clip_changed(id);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| index(core, id))).unwrap_or_else(|_| Err(anyhow::anyhow!("internal error while processing this clip")));
+    finish(core, &job, result);
 }
 
 fn finish(core: &Core, job: &Job, result: Result<()>) {

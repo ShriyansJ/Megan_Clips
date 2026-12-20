@@ -10,6 +10,7 @@ pub struct AppInfo {
     folders: Vec<Folder>,
     settings: Settings,
     ffmpeg: Option<media::Tools>,
+    ffmpeg_setup: ffmpeg::Setup,
     model: ModelState,
     model_name: &'static str,
     ocr_error: Option<String>,
@@ -26,6 +27,7 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
     // lock isn't re-entrant, so reading the channels there would wait for itself forever.
     let folders = db::folders(&core.db.lock())?;
     let discord_channels = crate::webhooks::channels(&core);
+    let ffmpeg_setup = lock(&core.ffmpeg_setup).clone();
     Ok(AppInfo {
         version: core.app.package_info().version.to_string(),
         data_dir: core.data.clone(),
@@ -33,6 +35,7 @@ pub fn app_info(core: Ctx) -> Reply<AppInfo> {
         folders,
         settings: core.settings(),
         ffmpeg: core.tools(),
+        ffmpeg_setup,
         model: lock(&core.model).clone(),
         model_name: model::MODEL_NAME,
         ocr_error: lock(&core.ocr_error).clone(),
@@ -68,7 +71,7 @@ pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<(
         identity::apply_name(core);
     }
     if new.ffmpeg_dir != old.ffmpeg_dir {
-        *core.tools.write().unwrap_or_else(|e| e.into_inner()) = media::find_tools(new.ffmpeg_dir.as_deref());
+        ffmpeg::look(core);
     }
     if new.watch_folders != old.watch_folders {
         library::refresh_watcher(core)?;
@@ -121,13 +124,11 @@ fn enqueue_unanalysed(core: &Core) -> anyhow::Result<()> {
 }
 
 #[tauri::command(async)]
-pub fn detect_ffmpeg(core: Ctx) -> Reply<bool> {
-    let found = media::find_tools(core.settings().ffmpeg_dir.as_deref());
-    let ok = found.is_some();
-    *core.tools.write().unwrap_or_else(|e| e.into_inner()) = found;
-    core.app_changed();
-    core.notify_workers();
-    Ok(ok)
+pub fn set_up_ffmpeg(core: Ctx) {
+    // You may have installed it yourself since MEGAN last looked.
+    if !ffmpeg::look(&core) {
+        ffmpeg::set_up(&core, false);
+    }
 }
 
 #[tauri::command(async)]

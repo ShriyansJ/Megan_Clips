@@ -17,15 +17,16 @@ pub(super) struct Saved {
     path: Option<PathBuf>,
     name: String,
     seconds: f64,
-    /// Size on disk, after compressing.
+    /// Size on disk for now, at full size if it's about to be made smaller.
     bytes: u64,
+    shrinking: bool,
     error: Option<String>,
     /// A recording you started and stopped, rather than a clip of the last moments.
     recording: bool,
 }
 
-/// One clip saved at a time, so they never compete for the graphics card's encoder. Recordings take their own turns,
-/// so a long one being made smaller never holds up the clip you save straight after it.
+/// One clip made smaller at a time, so they never compete for the graphics card's encoder. Recordings take their own
+/// turns, so a long one never holds up the clip you save straight after it. Neither holds up saving.
 static CLIPS: Mutex<()> = Mutex::new(());
 static RECORDINGS: Mutex<()> = Mutex::new(());
 
@@ -40,27 +41,30 @@ pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
     }
     let core = core.clone();
     std::thread::spawn(move || {
-        let saved = save(&core, seconds).inspect(|_| crate::presence::clip_saved(&core)).unwrap_or_else(|e| {
+        let (saved, rest) = save(&core, seconds).inspect(|_| crate::presence::clip_saved(&core)).unwrap_or_else(|e| {
             tracing::warn!("clip not saved: {e:#}");
             chime(&core, false);
             if core.settings().clip.notice {
                 let why = format!("{e:#}"); // the card has one line; the window shows all of it
                 super::notice::show("Clip not saved", if why.chars().count() > 44 { "Open MEGAN to see why" } else { &why }, false);
             }
-            Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, error: Some(format!("{e:#}")), recording: false }
+            (Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, shrinking: false, error: Some(format!("{e:#}")), recording: false }, None)
         });
         let _ = core.app.emit("clip-saved", &saved);
+        if let Some(rest) = rest {
+            rest.finish(&core);
+        }
     });
 }
 
-fn save(core: &Arc<Core>, seconds: u32) -> Result<Saved> {
+fn save(core: &Arc<Core>, seconds: u32) -> Result<(Saved, Option<Rest>)> {
     let pressed = chrono::Local::now();
     let (buffer, name, window) = {
         let current = lock(&core.recorder.session).as_ref().map(|s| s.held());
         let last = || lock(&core.recorder.last).as_ref().filter(|(at, _)| at.elapsed() < super::LINGER).map(|(_, held)| held.clone());
         current.or_else(last).context("Nothing is being clipped right now")?
     };
-    let tools = core.tools().context("FFmpeg is needed to save clips, and wasn't found")?;
+    let tools = core.tools_to("save clips")?;
     std::thread::sleep(Duration::from_millis(150)); // let the frames up to the key press finish encoding
     let mut clip = lock(&buffer).take(i64::from(seconds)).context("Clipping has only just started. Try again in a second")?;
     clip.mic_volume = core.settings().clip.mic_volume as f32 / 100.0;
@@ -70,17 +74,16 @@ fn save(core: &Arc<Core>, seconds: u32) -> Result<Saved> {
         let what = if window { format!(" of {name}") } else { String::new() };
         super::notice::show("Clip saved", &format!("The last {}{what}", super::length(clip.seconds().round() as u32)), true);
     }
-    let _turn = lock(&CLIPS);
-    write(core, &tools, clip, &folder, &name, window, pressed, core.settings().clip.compress, false, None)
+    write(core, &tools, clip, &folder, &name, window, pressed, core.settings().clip.compress, false, Some(super::Pending::new(core)))
 }
 
 /// Saves a recording that has just been stopped: everything from where it started. `pending` is held until it's safely
 /// in your clips folder. Without one, MEGAN is closing, so it's saved as recorded rather than spending minutes making
 /// it smaller.
-pub(super) fn save_recording(core: &Arc<Core>, rec: super::Recording, pending: Option<super::Pending>) -> Result<Saved> {
+pub(super) fn save_recording(core: &Arc<Core>, rec: super::Recording, pending: Option<super::Pending>) -> Result<(Saved, Option<Rest>)> {
     let quitting = pending.is_none();
     let super::Recording { held: (buffer, name, window), from, began } = rec;
-    let tools = core.tools().context("FFmpeg is needed to save recordings, and wasn't found")?;
+    let tools = core.tools_to("save recordings")?;
     if !quitting {
         std::thread::sleep(Duration::from_millis(150)); // let the frames up to the key press finish encoding
     }
@@ -95,22 +98,21 @@ pub(super) fn save_recording(core: &Arc<Core>, rec: super::Recording, pending: O
     // Kept apart from clips, in their own folder inside the clips folder, so the library is already watching it.
     let folder = ensure_folder(core)?.join(db::RECORDINGS);
     usable(&folder).map_err(|e| anyhow::anyhow!(why_not(&folder, &e)))?;
-    let _turn = lock(&RECORDINGS);
     let mbps = if quitting { 0 } else { core.settings().clip.compress };
     write(core, &tools, clip, &folder, &name, window, began, mbps, true, pending)
 }
 
 /// Says how saving a recording went: on the card in the corner, with the chime, and to the window.
-/// `why` is why it stopped, if it stopped by itself.
-pub(super) fn recording_saved(core: &Arc<Core>, result: Result<Saved>, why: Option<String>) {
+/// `why` is why it stopped, if it stopped by itself. Then it's made smaller, which can take minutes.
+pub(super) fn recording_saved(core: &Arc<Core>, result: Result<(Saved, Option<Rest>)>, why: Option<String>) {
     let s = core.settings().clip;
-    let saved = match result {
-        Ok(saved) => {
+    let (saved, rest) = match result {
+        Ok((saved, rest)) => {
             if s.notice {
                 let what = if saved.name == "Screen" { "your screen".to_owned() } else { saved.name.clone() };
                 super::notice::show(why.as_deref().unwrap_or("Recording saved"), &format!("{} of {what}", super::long_length(saved.seconds.round() as u32)), true);
             }
-            saved
+            (saved, rest)
         }
         Err(e) => {
             tracing::warn!("recording not saved: {e:#}");
@@ -119,84 +121,108 @@ pub(super) fn recording_saved(core: &Arc<Core>, result: Result<Saved>, why: Opti
                 let why = format!("{e:#}");
                 super::notice::show("Recording not saved", if why.chars().count() > 44 { "Open MEGAN to see why" } else { &why }, false);
             }
-            Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, error: Some(format!("The recording could not be saved: {e:#}")), recording: true }
+            (Saved { path: None, name: String::new(), seconds: 0.0, bytes: 0, shrinking: false, error: Some(format!("The recording could not be saved: {e:#}")), recording: true }, None)
         }
     };
     let _ = core.app.emit("clip-saved", &saved);
+    if let Some(rest) = rest {
+        rest.finish(core);
+    }
 }
 
-/// Puts a clip or recording in your clips folder, named after what it's of and when it began, and smaller if `mbps`
-/// isn't 0. A recording is written there at full size first, so an hour of it is safe even if MEGAN closes while it's
-/// being made smaller; the smaller one takes its place when it's done. A clip is quick enough to make in the cache.
-/// `pending` is a recording's, let go of once it's safely in the folder. A recording is made smaller only if MEGAN
-/// isn't closing by the time it's there.
+/// Puts a clip or recording in your clips folder and library at full size, named after what it's of and when it began.
+/// That's quick, so it's there to watch within a second or so and safe even if MEGAN closes. Making its thumbnail, and
+/// making it smaller if `mbps` isn't 0, is left to `Rest::finish`.
+/// MEGAN doesn't close until `pending` is let go of, once the file is safely in the folder.
 #[allow(clippy::too_many_arguments)]
-fn write(core: &Arc<Core>, tools: &Tools, clip: super::buffer::Clip, folder: &Path, name: &str, window: bool, at: chrono::DateTime<chrono::Local>, mbps: u32, recording: bool, pending: Option<super::Pending>) -> Result<Saved> {
+fn write(core: &Arc<Core>, tools: &Tools, clip: super::buffer::Clip, folder: &Path, name: &str, window: bool, at: chrono::DateTime<chrono::Local>, mbps: u32, recording: bool, pending: Option<super::Pending>) -> Result<(Saved, Option<Rest>)> {
     static TURN: AtomicU64 = AtomicU64::new(0);
+    /// Choosing a free name and taking it, one at a time.
+    static NAMING: Mutex<()> = Mutex::new(());
     let turn = TURN.fetch_add(1, Ordering::Relaxed);
     let stem = format!("{} {}", file_name(name), at.format("%Y-%m-%d %H-%M-%S"));
     let name_for = |i: u32| folder.join(if i == 1 { format!("{stem}.mp4") } else { format!("{stem} ({i}).mp4") });
-    let dest = (1..).map(name_for).find(|p| !p.exists()).unwrap(); // never over an existing file
+    let free = || (1..).map(name_for).find(|p| !p.exists()).unwrap(); // never over an existing file
     let age = chrono::Duration::microseconds((video::now() - clip.began) / 10);
     let (scratch, seconds, began) = (core.cache.join("tmp").join(format!("clip-{turn}")), clip.seconds(), chrono::Utc::now() - age);
-    if mbps == 0 || recording {
-        clip.save(tools, &scratch, &dest, name, window, began)?;
-        drop((clip, pending)); // a recording's files in the cache can go now, and MEGAN could close safely
-        if mbps > 0 && !core.recorder.quit.load(std::sync::atomic::Ordering::Relaxed) {
-            smaller_in_place(tools, &dest, mbps);
-        }
+    // A clip is made smaller from a copy in MEGAN's own scratch folder, so the one in your clips folder isn't in use and
+    // can be renamed or deleted meanwhile. A recording can be tens of gigabytes, so there's only ever the one of it.
+    let (dest, full) = if mbps == 0 || recording {
+        let _one = (!recording).then(|| lock(&NAMING)); // a recording can take a while, and has its own folder
+        let dest = free();
+        crate::media::promptly(|| clip.save(tools, &scratch, &dest, name, window, began))?;
+        (dest.clone(), dest)
     } else {
-        // The full-size clip stays in MEGAN's own scratch folder; only the finished one goes in your clips folder.
         let full = scratch.join("full.mp4");
-        clip.save(tools, &scratch, &full, name, window, began)?;
-        drop(clip); // frees its share of the memory while the smaller copy is made
-        let result = smaller(tools, &full, &dest, mbps);
-        let _ = std::fs::remove_file(&full);
-        result?;
-    }
-    let bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
-    tracing::info!("saved {seconds:.1} s, {} KB, to {}", bytes / 1024, dest.display());
-    crate::library::scan_in_background(core);
-    Ok(Saved { path: Some(dest), name: name.to_owned(), seconds, bytes, error: None, recording })
-}
-
-/// Replaces `file` with a smaller copy of it, or leaves it as it is if that can't be made or doesn't help.
-fn smaller_in_place(tools: &Tools, file: &Path, mbps: u32) {
-    let part = file.with_extension("part.mp4");
-    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
-    match compress::compress(tools, file, &part, mbps) {
-        Ok(()) if size(&part) < size(file) / 20 * 19 => {
-            // The library may be reading the full-size one for a moment, so give it a little while to let go.
-            for _ in 0..60 {
-                match std::fs::rename(&part, file) {
-                    Ok(()) => return,
-                    Err(e) => {
-                        tracing::debug!("waiting to replace {}: {e}", file.display());
-                        std::thread::sleep(Duration::from_millis(500));
-                    }
-                }
-            }
-            tracing::warn!("{} kept full size: it was in use", file.display());
+        crate::media::promptly(|| clip.save(tools, &scratch, &full, name, window, began))?;
+        let _one = lock(&NAMING);
+        let dest = free();
+        let part = dest.with_extension("part.mp4");
+        let copied = std::fs::copy(&full, &part).and_then(|_| std::fs::rename(&part, &dest));
+        if let Err(e) = copied {
+            let _ = std::fs::remove_file(&part); // only ever our own unfinished file
+            let _ = std::fs::remove_dir_all(&scratch);
+            return Err(anyhow::anyhow!(why_not(folder, &e)));
         }
-        Ok(()) => tracing::info!("compressing didn't make the recording smaller, so it's kept as recorded"),
-        Err(e) => tracing::warn!("recording kept full size: {e:#}"),
-    }
-    let _ = std::fs::remove_file(&part); // only ever our own unfinished file
+        (dest, full)
+    };
+    drop((clip, pending)); // its share of the memory and the cache can go now, and MEGAN could close safely
+    let bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+    tracing::info!("saved {seconds:.1} s, {} KB, to {} in {} ms", bytes / 1024, dest.display(), (chrono::Local::now() - at).num_milliseconds());
+    let rest = match crate::library::add_saved(core, &dest) {
+        Ok(id) => Some(Rest { id, tools: tools.clone(), full, scratch, bytes, mbps, recording }),
+        Err(e) => {
+            tracing::warn!("{} isn't in the library yet, so it's looked for instead: {e:#}", dest.display());
+            let _ = std::fs::remove_dir_all(&scratch);
+            crate::library::scan_in_background(core);
+            None
+        }
+    };
+    let shrinking = rest.is_some() && mbps > 0;
+    Ok((Saved { path: Some(dest), name: name.to_owned(), seconds, bytes, shrinking, error: None, recording }, rest))
 }
 
-/// Puts a compressed copy of `full` at `dest`, or `full` itself if compressing fails or doesn't help.
-fn smaller(tools: &Tools, full: &Path, dest: &Path, mbps: u32) -> Result<()> {
-    let part = dest.with_extension("part.mp4");
-    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
-    match compress::compress(tools, full, &part, mbps) {
-        Ok(()) if size(&part) < size(full) / 20 * 19 => return std::fs::rename(&part, dest).map_err(|e| anyhow::anyhow!(why_not(dest.parent().unwrap_or(dest), &e))),
-        Ok(()) => tracing::info!("compressing didn't make the clip smaller, so it's kept as recorded"),
-        Err(e) => tracing::warn!("clip kept full size: {e:#}"),
+/// What's left to do for a clip or recording that's already in your library at full size.
+pub(super) struct Rest {
+    id: i64,
+    tools: Tools,
+    /// The full-size file to read: a clip's copy in `scratch`, or a recording itself.
+    full: PathBuf,
+    scratch: PathBuf,
+    bytes: u64,
+    mbps: u32,
+    recording: bool,
+}
+
+impl Rest {
+    fn finish(self, core: &Arc<Core>) {
+        let quitting = || core.recorder.quit.load(Ordering::Relaxed);
+        if !quitting() {
+            crate::queue::index_now(core, self.id); // you've just made it, so its thumbnail doesn't wait for your game
+        }
+        if self.mbps > 0 && !quitting() {
+            if let Err(e) = self.shrink(core) {
+                tracing::warn!("kept full size: {e:#}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.scratch); // only ever our own copies
     }
-    let _ = std::fs::remove_file(&part); // only ever our own unfinished file
-    let folder = dest.parent().unwrap_or(dest);
-    std::fs::copy(full, &part).map_err(|e| anyhow::anyhow!(why_not(folder, &e)))?;
-    std::fs::rename(&part, dest).map_err(|e| anyhow::anyhow!(why_not(folder, &e)))
+
+    /// Puts a smaller copy in its place, or leaves it as it is if that can't be made or doesn't help.
+    fn shrink(&self, core: &Core) -> Result<()> {
+        std::fs::create_dir_all(&self.scratch)?;
+        let small = self.scratch.join("small.mp4");
+        {
+            let _turn = lock(if self.recording { &RECORDINGS } else { &CLIPS });
+            compress::compress(&self.tools, &self.full, &small, self.mbps)?;
+        }
+        if std::fs::metadata(&small)?.len() >= self.bytes / 20 * 19 {
+            tracing::info!("compressing didn't make it smaller, so it's kept as recorded");
+            return Ok(());
+        }
+        let probe = crate::media::probe(&self.tools, &small)?;
+        crate::library::put_smaller(core, self.id, self.bytes, &small, &probe)
+    }
 }
 
 /// Window titles can hold anything; file names cannot.

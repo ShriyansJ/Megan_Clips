@@ -1,4 +1,4 @@
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call, type CacheInfo, type Clip } from "../lib/api";
 import { bytes, clock, date, plural } from "../lib/format";
@@ -7,6 +7,7 @@ import { Confirm, Empty, PageHead } from "../ui/bits";
 import { Name } from "../ui/Brand";
 import { ClipMedia, GameLabel, useTitle } from "../ui/ClipCard";
 import { CopiesSection } from "../ui/Copies";
+import { askRecycle } from "../ui/Recycle";
 import { StorageByGame } from "./Overview";
 
 /** Same length to the hundredth and the same recording time: almost certainly the same recording twice. */
@@ -28,6 +29,7 @@ const FileRow = ({ clip, list }: { clip: Clip; list: number[] }) => {
     <div className="min-w-0 flex-1"><p className="truncate font-medium" title={clip.path}>{title.text}</p><p className="flex gap-2 text-[12.5px] text-muted"><GameLabel clip={clip} />{!title.dated && <span className="text-faint">{date(clip.recordedAt)}</span>}</p></div>
     <span className="w-14 text-right text-muted">{clock(clip.duration)}</span><span className="w-20 text-right font-medium">{bytes(clip.size)}</span>
     <button className="btn btn-ghost btn-icon" aria-label="Show in File Explorer" title="Show in File Explorer" onClick={() => void act("reveal_clip", { id: clip.id })}><FolderOpen size={15} /></button>
+    <button className="btn btn-ghost btn-icon" aria-label={`Move ${clip.name} to the Recycle Bin`} title="Move to Recycle Bin" onClick={() => askRecycle([clip.id])}><Trash2 size={15} /></button>
   </li>
   );
 };
@@ -52,7 +54,7 @@ export function Storage() {
         {dupes.length > 0 && (
           <section>
             <h2 className="h-sec">Possible duplicates</h2>
-            <p className="mb-2 text-muted">{plural(dupes.length, "recording")} saved more than once, using {bytes(spare)} extra. <Name /> never deletes videos, so remove any you don't want in File Explorer.</p>
+            <p className="mb-2 text-muted">{plural(dupes.length, "recording")} saved more than once, using {bytes(spare)} extra. Click the bin beside any you don't want, and they go to the Recycle Bin.</p>
             <ul className="divide-y divide-line">{dupes.slice(0, 20).flatMap((g) => g.map((c) => <FileRow key={c.id} clip={c} list={g.map((x) => x.id)} />))}</ul>
           </section>
         )}
@@ -69,6 +71,7 @@ export function Storage() {
               <li className="flex h-12 items-center gap-4"><span className="flex-1">Thumbnails and filmstrips</span><span className="text-muted">{bytes(cache.thumbnails)}</span><button className="btn" onClick={() => setConfirm(true)}>Rebuild</button></li>
               <li className="flex h-12 items-center gap-4"><span className="flex-1">Playback copies</span><span className="text-muted">{bytes(cache.playback)}</span><button className="btn" disabled={!cache.playback} onClick={() => void clear("playback", "Playback copies cleared")}>Clear</button></li>
               <li className="flex h-12 items-center gap-4"><span className="flex-1">AI model</span><span className="text-muted">{bytes(cache.model)}</span></li>
+              {cache.ffmpeg > 0 && <li className="flex h-12 items-center gap-4"><span className="flex-1">FFmpeg</span><span className="text-muted">{bytes(cache.ffmpeg)}</span></li>}
               <li className="flex h-12 items-center gap-4"><span className="flex-1">Library database</span><span className="text-muted">{bytes(cache.database)}</span></li>
             </ul>
           </section>

@@ -1,12 +1,13 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { Cpu, FolderOpen, FolderPlus, FolderSync, Images, Palette, Plus, Search as SearchIcon, SlidersHorizontal, Sparkles, Trash2, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import type { DiscordChannel, Folder } from "../lib/api";
+import { call, type ClippingInfo, type DiscordChannel, type Folder } from "../lib/api";
 import { ago } from "../lib/format";
 import { act, go, saveSettings, setPrefs, useStore, type SettingsTab } from "../lib/store";
 import { Confirm, PageHead, Select, Switch } from "../ui/bits";
 import { DEFAULT_NAME, Logo, NameField, PictureDialog, useName } from "../ui/Brand";
 import { AddChannelDialog } from "../ui/Discord";
+import { FfmpegButton, useFfmpegSetup } from "../ui/Ffmpeg";
 import { IntroPicker, IntroThumb } from "../ui/IntroPicker";
 import { PhotosViewer } from "../ui/Photos";
 import { showScreensaver } from "../ui/Screensaver";
@@ -127,10 +128,20 @@ export function SettingsPage() {
   );
 }
 
+/** Windows keeps the only record of this, so it's read from there. It's here and in Clip Settings. */
+export function StartWithWindows() {
+  const clip = useStore((s) => s.info!.settings.clip), [on, setOn] = useState(false);
+  const load = () => void call<ClippingInfo>("clipping_info").then((i) => setOn(i.startsWithWindows)).catch(console.error);
+  useEffect(load, []);
+  const hint = clip.on && clip.keepRunning ? "Opens quietly by the clock, ready for your first game." : "Opens its window when you sign in to Windows. With clipping on, and kept on when the window is closed, it opens quietly by the clock instead.";
+  return <Line label="Start with Windows" hint={hint} words="startup boot login sign in autostart launch open automatically pc start"><Switch label="Start with Windows" on={on} onChange={(on) => void act("set_start_with_windows", { on }).then(load)} /></Line>;
+}
+
 function General() {
   return (
     <>
       <AccountGroup />
+      <Group title="Starting up"><StartWithWindows /></Group>
       <Group title="Recording">
         <Line label="Recorder" hint="Turn clipping on or off, and see what's being recorded." words="clipping record replay buffer"><button className="btn" onClick={() => go({ page: "clipping" })}>Open Recorder</button></Line>
         <Line label="Clip length, quality and size" hint="How many seconds a clip keeps, its resolution, frame rate and sound." words="seconds resolution fps 1080p 720p audio microphone"><button className="btn" onClick={() => go({ page: "clip-settings" })}>Clip Settings</button></Line>
@@ -270,7 +281,7 @@ function MeganTab() {
 }
 
 function Processing() {
-  const info = useStore((s) => s.info!), s = info.settings;
+  const info = useStore((s) => s.info!), s = info.settings, setup = useFfmpegSetup();
   return (
     <>
       <Group title="AI recognition">
@@ -292,7 +303,7 @@ function Processing() {
           <Switch label="Keep working while I play" on={s.workWhilePlaying} onChange={(workWhilePlaying) => void saveSettings({ workWhilePlaying })} />
         </Line>
         <Line label="Clips at once" hint="Fewer leaves more of your PC free while you play." words="workers threads speed"><Select label="Clips at once" value={s.workers} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: String(n) }))} onChange={(workers) => void saveSettings({ workers })} className="w-20" /></Line>
-        <Line label="FFmpeg" hint={info.ffmpeg ? `Version ${info.ffmpeg.version}, found automatically` : "Not found. Install it with winget install Gyan.FFmpeg, or choose its folder."}>{!info.ffmpeg && <button className="btn" onClick={() => void act("detect_ffmpeg")}>Check again</button>}<button className="btn" onClick={async () => { const d = await open({ directory: true, title: "Choose the folder containing ffmpeg.exe" }); if (d) await saveSettings({ ffmpegDir: d }); }}>Choose folder…</button></Line>
+        <Line label="FFmpeg" words="video codec" hint={info.ffmpeg ? `Version ${info.ffmpeg.version}, found automatically` : setup?.text}><FfmpegButton /><button className="btn" onClick={async () => { const d = await open({ directory: true, title: "Choose the folder containing ffmpeg.exe" }); if (d) await saveSettings({ ffmpegDir: d }); }}>Choose folder…</button></Line>
       </Group>
     </>
   );

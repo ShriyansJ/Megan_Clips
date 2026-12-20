@@ -5,6 +5,7 @@ mod commands;
 mod copies;
 mod discord;
 mod db;
+mod ffmpeg;
 mod games;
 mod highlights;
 mod identity;
@@ -71,6 +72,7 @@ pub fn run() {
             recorder::start(&core);
             presence::start(&core);
             updates::start(&core);
+            ffmpeg::set_up(&core, true);
             whats_new::start(&core);
             let quiet = std::env::args().any(|a| a == tray::QUIET) && tray::stays(app.handle());
             if !quiet {
@@ -140,7 +142,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::release_notes,
             commands::seen_whats_new,
             commands::set_start_with_windows,
-            commands::detect_ffmpeg,
+            commands::set_up_ffmpeg,
             commands::download_model,
             commands::cancel_model_download,
             commands::add_folder,
@@ -163,6 +165,7 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::rescan,
             commands::list_clips,
             commands::clip_detail,
+            commands::watching,
             commands::set_game,
             commands::confirm_games,
             commands::reanalyse,

@@ -4,7 +4,7 @@ import {
   Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Minimize2, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { call, fileUrl, type Clip, type ClipDetail } from "../lib/api";
+import { call, clipUrl, fileUrl, type Clip, type ClipDetail } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/format";
 import { act, closeViewer, go, openMade, setPrefs, toast, useGameMap, useStore } from "../lib/store";
 import { openDiscord } from "./Discord";
@@ -50,6 +50,8 @@ export function Viewer() {
     return () => { live = false; };
   }, [viewer.id, stamp, collections]);
   useEffect(() => setDetail(null), [viewer.id]);
+  useEffect(() => { void call("watching", { id: viewer.id }).catch(console.error); }, [viewer.id]);
+  useEffect(() => () => void call("watching", { id: null }).catch(console.error), []);
   useEffect(() => { if (!clip) closeViewer(); }, [clip]); // the file was removed while open
 
   // The page behind is hidden while a clip is open, so hand the keyboard back to where it was.
@@ -88,6 +90,7 @@ export function Viewer() {
 
 function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: ClipDetail | null; startAt?: number; step: (d: number) => void; seeker: RefObject<((t: number) => void) | null> }) {
   const video = useRef<HTMLVideoElement>(null), frame = useRef<HTMLDivElement>(null), idle = useRef(0), resume = useRef(startAt ?? 0);
+  const opened = useRef(clip.size); // its file isn't replaced while it's open here
   /** False until a click starts on the video itself, so double-clicking a card to open it does not also pause and go fullscreen. */
   const pressed = useRef(false);
   const [src, setSrc] = useState(clip.path), [mode, setMode] = useState<"ok" | "converting" | "failed">("ok");
@@ -99,7 +102,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
 
   useEffect(() => {
     const v = video.current!;
-    v.src = fileUrl(src);
+    v.src = src === clip.path ? clipUrl(src, opened.current) : fileUrl(src);
     v.currentTime = resume.current;
     void v.play().catch(() => { /* autoplay refused: the play button still works */ });
     return () => { v.pause(); v.removeAttribute("src"); v.load(); };

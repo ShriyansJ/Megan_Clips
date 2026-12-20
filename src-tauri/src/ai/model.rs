@@ -61,7 +61,7 @@ pub fn download(data: &Path, cancel: &AtomicBool, mut progress: impl FnMut(u64, 
 pub fn fetch(url: &str, dest: &Path, size: u64, sha: &str, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> Result<()> {
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let host = url.split('/').nth(2).unwrap_or(url);
-    let mut res = ureq::get(url).call().with_context(|| format!("could not reach {host} to download the model"))?;
+    let mut res = ureq::get(url).call().with_context(|| format!("could not reach {host}, so check your internet connection"))?;
     let mut body = res.body_mut().with_config().limit(size + 1).reader();
     let part = dest.with_file_name(format!("{name}.part"));
     let mut file = std::fs::File::create(&part)?;
@@ -78,7 +78,7 @@ pub fn fetch(url: &str, dest: &Path, size: u64, sha: &str, cancel: &AtomicBool, 
         if n == 0 {
             break;
         }
-        file.write_all(&buf[..n]).context("could not write the model file")?;
+        file.write_all(&buf[..n]).context("could not write the download")?;
         hash.update(&buf[..n]);
         done += n as u64;
         progress(done);
