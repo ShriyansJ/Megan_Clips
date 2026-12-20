@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.18_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.2.19_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
    yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
@@ -70,6 +70,10 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    you're happy with the copies, or keep both. If Windows won't let MEGAN write in Videos, the copies go in a
    `MEGAN Compressed` folder in your user folder instead. **Storage Manager** always lists where your copies are, and
    right-clicking a clip that has one offers **Show smaller copy**.
+   **Find damaged clips.** In **Storage Manager**, under **Damaged clips**, MEGAN plays every clip through in the
+   background and lists any that won't open, stop early or break up, with roughly where. Clips are only read. Click one to
+   watch it from just before the damage, then bin it, or press the tick if it's fine. It pauses while you play and carries
+   on if you close MEGAN. A glitch of a single frame can be missed, and damage can't be repaired.
    **Delete clips.** Point at a clip and click the bin, right-click it and choose **Move to Recycle Bin**, or select some
    and press **Delete**. MEGAN asks first, then moves them to the Windows Recycle Bin, never deleting anything outright.
    Put a clip back from the Recycle Bin and it returns to MEGAN with its tags, favourites and collections.
@@ -159,6 +163,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | FFmpeg | `ffmpeg.rs` | Downloads one fixed FFmpeg build from GitHub if the PC has none, and checks its SHA-256 before using it. |
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
 | Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
+| Damaged clips | `checks.rs` | Plays clips through one at a time when you ask, and remembers which ones have something wrong. |
 | Queue | `queue.rs` | Background jobs, stored in SQLite so they survive closing the app or a crash. |
 | Clipping | `recorder/` | Windows.Graphics.Capture to a hardware H.264 encoder, WASAPI sound, and a replay buffer written to files in the cache, so it costs almost no memory. A recording tells that buffer to keep everything from where it started, so it needs no second encoder. |
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |

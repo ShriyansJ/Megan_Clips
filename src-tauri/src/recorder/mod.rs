@@ -489,6 +489,7 @@ pub fn wake(core: &Core) {
 /// finished being written, so closing never loses either.
 pub fn quit(core: &Arc<Core>) {
     core.recorder.quit.store(true, Ordering::Relaxed);
+    crate::checks::quit(core);
     wake(core);
     let rec = lock(&core.recorder.recording).take();
     if let Some(rec) = rec {

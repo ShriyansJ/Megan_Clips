@@ -92,6 +92,10 @@ export type ClipDetail = {
   prediction: { gameId: number | null; confidence: number; evidence: Evidence[]; at: number } | null;
 };
 export type Match = { id: number; score: number; at: number; onScreen: boolean };
+/** Something wrong with a clip, and roughly how many seconds in. `glitch` is a guess from when it was saved, and `unchecked` couldn't be played through at all. */
+export type ClipProblem = { id: number; problem: "unreadable" | "short" | "picture" | "sound" | "glitch" | "unchecked"; at: number | null; /** FFmpeg's own words. */ detail: string | null };
+/** Looking for damaged clips. `checked` counts those checked as they are now, and `waiting` those still to do. */
+export type ClipChecks = { total: number; checked: number; waiting: number; current: string | null; paused: boolean; problems: ClipProblem[] };
 export type CacheInfo = { thumbnails: number; playback: number; database: number; model: number; /** The FFmpeg MEGAN downloaded, if it did. */ ffmpeg: number; diskFree: number | null };
 
 export const call = <T = void>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);

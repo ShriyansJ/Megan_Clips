@@ -1,6 +1,7 @@
 //! MEGAN: a local, AI-organised library for video clips.
 mod account;
 mod ai;
+mod checks;
 mod commands;
 mod copies;
 mod discord;
@@ -63,6 +64,7 @@ pub fn run() {
             core.start_notifier();
             queue::start(&core);
             copies::start(&core)?;
+            checks::start(&core)?;
             if let Err(e) = library::refresh_watcher(&core) {
                 tracing::error!("folder monitoring unavailable: {e:#}");
             }
@@ -198,6 +200,10 @@ fn commands(invoke: tauri::ipc::Invoke) -> bool {
             commands::search_clips,
             commands::similar_clips,
             commands::cache_info,
+            commands::check_clips,
+            commands::stop_checks,
+            commands::checks_status,
+            commands::dismiss_check,
             commands::clear_cache,
             commands::backup_database,
             commands::restore_database,

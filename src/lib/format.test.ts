@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clip } from "./api";
-import { ago, bestLabel, bytes, clipLength, clipTitle, clock, footage, percent, plural, recordingLength, scanSummary } from "./format";
+import { ago, bestLabel, bytes, clipLength, clipTitle, clock, damage, footage, percent, plural, recordingLength, scanSummary } from "./format";
 
 const clip = (name: string): Clip => ({
   id: 1, path: `C:\\Clips\\${name}.mp4`, name, ext: "mp4", size: 0, mtime: 0, addedAt: 0, recordedAt: Date.UTC(2026, 10, 3, 18, 30),
@@ -23,6 +23,15 @@ describe("clipLength", () => {
     expect(clipLength(60)).toBe("1 minute");
     expect(clipLength(120)).toBe("2 minutes");
     expect(clipLength(150)).toBe("2 min 30 s");
+  });
+});
+
+describe("damage", () => {
+  it("says what's wrong and where", () => {
+    expect(damage({ problem: "picture", at: 17.4 })).toBe("The picture breaks up around 0:17.");
+    expect(damage({ problem: "short", at: 62 })).toMatch(/^Stops at 1:02\./);
+    expect(damage({ problem: "unreadable", at: null })).not.toMatch(/–|null/);
+    expect(damage({ problem: "unchecked", at: null })).toBe("Couldn't be checked.");
   });
 });
 

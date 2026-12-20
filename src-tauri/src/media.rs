@@ -42,6 +42,21 @@ pub fn promptly<T>(work: impl FnOnce() -> T) -> T {
     result
 }
 
+/// Asks Windows not to save power on this FFmpeg. It slows down programs without a window, even with nothing else running,
+/// and a long decode takes twice as long. How readily it gives way to other programs stays the same.
+pub fn full_speed(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::System::Threading::{
+        ProcessPowerThrottling, SetProcessInformation, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
+    let handle = windows::Win32::Foundation::HANDLE(child.as_raw_handle() as _);
+    // SAFETY: the handle is the child's own and open for as long as `child` is, and `state` is what this setting takes.
+    if let Err(e) = unsafe { SetProcessInformation(handle, ProcessPowerThrottling, &state as *const _ as _, size_of_val(&state) as u32) } {
+        tracing::debug!("full speed: {e}"); // before Windows 10 1709
+    }
+}
+
 pub fn command(exe: &Path) -> Command {
     let mut c = Command::new(exe);
     #[cfg(windows)]

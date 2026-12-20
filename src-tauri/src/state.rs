@@ -62,6 +62,7 @@ pub struct Core {
     pub presence: crate::presence::Presence,
     /// The clip open in the viewer, or 0. Its file isn't replaced meanwhile.
     pub watching: AtomicI64,
+    pub checks: crate::checks::Checks,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -107,6 +108,7 @@ impl Core {
             updates: Default::default(),
             presence: Default::default(),
             watching: AtomicI64::new(0),
+            checks: Default::default(),
         }))
     }
 

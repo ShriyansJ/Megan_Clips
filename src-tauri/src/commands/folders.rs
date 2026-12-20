@@ -75,6 +75,7 @@ pub fn recycle_clips(core: Ctx, ids: Vec<i64>) -> Reply<Recycled> {
             kept.push(format!("{name}: it isn't a video"));
             continue;
         }
+        let _still = crate::checks::let_go(&core, id);
         let _scan = lock(&core.scan_lock);
         match crate::recycle::recycle(&path, owner) {
             Ok(()) => {

@@ -1,4 +1,4 @@
-import type { Clip } from "./api";
+import type { Clip, ClipProblem } from "./api";
 
 export const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 /** "30 seconds", "2 minutes": how long a clip reaches back. */
@@ -28,6 +28,18 @@ export function recordingLength(s: number) {
   if (s < 600) return clipLength(Math.round(s));
   const m = Math.round(s / 60);
   return m < 60 ? plural(m, "minute") : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+}
+
+/** What's wrong with a damaged clip, in a sentence. */
+export function damage({ problem, at }: Pick<ClipProblem, "problem" | "at">) {
+  switch (problem) {
+    case "unreadable": return "Can't be played. The file is incomplete, or the recording was cut off.";
+    case "short": return `Stops at ${clock(at)}. The rest of the file is missing or damaged.`;
+    case "picture": return `The picture breaks up around ${clock(at)}.`;
+    case "sound": return `The sound breaks up around ${clock(at)}.`;
+    case "glitch": return `The picture may break up around ${clock(at)}. An older version could spoil a clip saved soon after another.`;
+    case "unchecked": return "Couldn't be checked.";
+  }
 }
 
 export function footage(s: number) {

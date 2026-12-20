@@ -1,9 +1,9 @@
-import { FolderOpen, Trash2 } from "lucide-react";
+import { Check, FolderOpen, ScanSearch, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { call, type CacheInfo, type Clip } from "../lib/api";
-import { bytes, clock, date, plural } from "../lib/format";
+import { call, type CacheInfo, type Clip, type ClipChecks } from "../lib/api";
+import { bytes, clock, damage, date, plural } from "../lib/format";
 import { act, openViewer, useStore } from "../lib/store";
-import { Confirm, Empty, PageHead } from "../ui/bits";
+import { Bar, Confirm, Empty, PageHead } from "../ui/bits";
 import { Name } from "../ui/Brand";
 import { ClipMedia, GameLabel, useTitle } from "../ui/ClipCard";
 import { CopiesSection } from "../ui/Copies";
@@ -21,18 +21,67 @@ function duplicates(clips: Clip[]) {
   return [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort((a, b) => b.size - a.size));
 }
 
-const FileRow = ({ clip, list }: { clip: Clip; list: number[] }) => {
+/** `trouble` says what's wrong with it, around `at` seconds in. `onFine` is for saying it isn't really damaged. */
+const FileRow = ({ clip, list, trouble, at, onFine }: { clip: Clip; list: number[]; trouble?: { text: string; detail: string | null }; at?: number; onFine?: () => void }) => {
   const title = useTitle(clip);
   return (
   <li className="num flex items-center gap-4 py-2">
-    <button aria-label={`Open ${clip.name}`} onClick={() => openViewer(clip.id, list)} className="clip-media w-[92px] shrink-0 !rounded-md"><ClipMedia clip={clip} /></button>
-    <div className="min-w-0 flex-1"><p className="truncate font-medium" title={clip.path}>{title.text}</p><p className="flex gap-2 text-[12.5px] text-muted"><GameLabel clip={clip} />{!title.dated && <span className="text-faint">{date(clip.recordedAt)}</span>}</p></div>
+    <button aria-label={`Open ${clip.name}`} onClick={() => openViewer(clip.id, list, at)} className="clip-media w-[92px] shrink-0 !rounded-md"><ClipMedia clip={clip} /></button>
+    <div className="min-w-0 flex-1"><p className="truncate font-medium" title={clip.path}>{title.text}</p><p className="flex gap-2 text-[12.5px] text-muted"><GameLabel clip={clip} />{!title.dated && <span className="text-faint">{date(clip.recordedAt)}</span>}</p>{trouble && <p className="mt-0.5 text-[12.5px] text-warn" title={trouble.detail || undefined}>{trouble.text}</p>}</div>
     <span className="w-14 text-right text-muted">{clock(clip.duration)}</span><span className="w-20 text-right font-medium">{bytes(clip.size)}</span>
+    {onFine && <button className="btn btn-ghost btn-icon" aria-label={`${clip.name} is fine, stop listing it`} title="It's fine, stop listing it" onClick={onFine}><Check size={15} /></button>}
     <button className="btn btn-ghost btn-icon" aria-label="Show in File Explorer" title="Show in File Explorer" onClick={() => void act("reveal_clip", { id: clip.id })}><FolderOpen size={15} /></button>
     <button className="btn btn-ghost btn-icon" aria-label={`Move ${clip.name} to the Recycle Bin`} title="Move to Recycle Bin" onClick={() => askRecycle([clip.id])}><Trash2 size={15} /></button>
   </li>
   );
 };
+
+/** Plays every clip through in the background, and lists any that are damaged. */
+function ChecksSection() {
+  const tick = useStore((s) => s.queueTick), byId = useStore((s) => s.byId);
+  const [c, setC] = useState<ClipChecks | null>(null), [all, setAll] = useState(false);
+  const load = useCallback(() => void call<ClipChecks>("checks_status").then(setC).catch(console.error), []);
+  useEffect(load, [load, tick, byId]);
+  const working = !!c && c.waiting > 0;
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5000); // notices a game opening or closing
+    return () => clearInterval(t);
+  }, [working, load]);
+  if (!c) return null;
+  const check = (again: boolean) => void act("check_clips", { again }).then(load), left = c.total - c.checked;
+  const found = c.problems.flatMap((p) => { const clip = byId.get(p.id); return clip ? [{ p, clip }] : []; }), ids = found.map((f) => f.clip.id);
+  return (
+    <section>
+      <h2 className="h-sec">Damaged clips</h2>
+      <p className="mb-3 text-muted">Plays every clip through in the background and lists any that won't open, stop early or break up. Clips are only read, never changed. A big library can take an hour or more: it pauses while you play, and carries on next time if you close MEGAN. Damage can't be repaired, and a glitch of a single frame can be missed.</p>
+      {working ? (
+        <div className="max-w-xl rounded-lg border border-line p-3">
+          <p className="num mb-2 flex justify-between gap-3 text-muted">
+            <span className="truncate">{c.paused ? "Waiting while you play, or while the queue is paused" : c.current ? `Checking ${c.current}` : "Starting"}</span>
+            <span className="shrink-0">{(c.total - c.waiting).toLocaleString()} of {c.total.toLocaleString()}</span>
+          </p>
+          <Bar label="Checking clips" value={c.total ? (c.total - c.waiting) / c.total : 0} />
+          <button className="btn mt-3" onClick={() => void act("stop_checks").then(load)}><Square size={14} />Stop</button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {left > 0 && <button className="btn" onClick={() => check(false)}><ScanSearch size={15} />{c.checked ? `Check ${plural(left, "more clip")}` : `Check all ${plural(c.total, "clip")}`}</button>}
+          {left === 0 && <button className="btn" onClick={() => check(true)}><ScanSearch size={15} />Check them all again</button>}
+          {c.checked > 0 && <p className="num text-muted">{plural(c.checked, "clip")} checked{found.length ? `, ${found.length.toLocaleString()} to look at` : ", no damage found"}.</p>}
+        </div>
+      )}
+      {found.length > 0 && <>
+        <ul className="mt-4 divide-y divide-line">
+          {found.slice(0, all ? undefined : 10).map(({ p, clip }) => (
+            <FileRow key={clip.id} clip={clip} list={ids} at={Math.max(0, (p.at ?? 0) - 1)} trouble={{ text: damage(p), detail: p.detail }} onFine={() => void act("dismiss_check", { id: clip.id }).then(load)} />
+          ))}
+        </ul>
+        {found.length > 10 && !all && <button className="btn mt-2" onClick={() => setAll(true)}>Show all {found.length.toLocaleString()}</button>}
+      </>}
+    </section>
+  );
+}
 
 export function Storage() {
   const clips = useStore((s) => s.clips);
@@ -51,6 +100,7 @@ export function Storage() {
       <div className="max-w-[1100px] space-y-10 px-7 pb-16">
         <StorageByGame />
         <CopiesSection ids={clips.map((c) => c.id)} />
+        <ChecksSection />
         {dupes.length > 0 && (
           <section>
             <h2 className="h-sec">Possible duplicates</h2>

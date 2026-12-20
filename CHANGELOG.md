@@ -2,6 +2,16 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.2.19 · 2026-12-20
+
+Find damaged clips in your library.
+
+- In Storage Manager, under Damaged clips, MEGAN can play every clip through in the background and list any that won't open, stop early or break up, with roughly where. Your clips are only read, never changed.
+- Click a clip in the list to watch it from just before the damage. Then move it to the Recycle Bin, or press the tick if it's fine.
+- It pauses while you play, and carries on next time if you close MEGAN. A big library can take an hour or more.
+- It also points out clips that versions 1.2.9 to 1.2.17 may have spoiled by saving them soon after another one.
+- Damage can't be repaired, and a glitch of a single frame can be missed.
+
 ## 1.2.18 · 2026-12-20
 
 Clips show up within a second or two, and clips saved close together no longer come out damaged.

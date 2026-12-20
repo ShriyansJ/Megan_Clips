@@ -83,6 +83,7 @@ pub fn restore_database(core: Ctx, src: PathBuf) -> Reply {
     core.db.restore_from(&src)?;
     account::put_back(&core.db.lock(), account.as_ref())?;
     queue::recover(&core.db.lock())?;
+    crate::checks::recover(&core.db.lock())?;
     *core.settings.write().unwrap_or_else(|e| e.into_inner()) = Settings::load(&core.db.lock());
     *lock(&core.games) = None;
     *lock(&core.vectors) = None;
@@ -99,4 +100,25 @@ pub fn restore_database(core: Ctx, src: PathBuf) -> Reply {
     core.app_changed();
     core.notify_workers();
     Ok(())
+}
+
+/// Plays every clip that hasn't been checked through in the background, or `again` every clip, to find damaged ones.
+#[tauri::command(async)]
+pub fn check_clips(core: Ctx, again: bool) -> Reply<usize> {
+    Ok(crate::checks::request(&core, again)?)
+}
+
+#[tauri::command(async)]
+pub fn stop_checks(core: Ctx) -> Reply {
+    Ok(crate::checks::stop(&core)?)
+}
+
+#[tauri::command(async)]
+pub fn checks_status(core: Ctx) -> Reply<crate::checks::Status> {
+    Ok(crate::checks::status(&core)?)
+}
+
+#[tauri::command(async)]
+pub fn dismiss_check(core: Ctx, id: i64) -> Reply {
+    Ok(crate::checks::dismiss(&core, id)?)
 }

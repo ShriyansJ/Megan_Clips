@@ -451,6 +451,7 @@ fn rename_file(old: &Path, name: &str) -> Result<PathBuf> {
 /// Renames a clip, file and all. Its tags, favourite, game, collections and everything MEGAN worked out stay with it.
 pub fn rename_clip(core: &Core, id: i64, raw: &str) -> Result<String> {
     let name = clip_name(raw)?;
+    let _still = crate::checks::let_go(core, id);
     let _scan = lock(&core.scan_lock); // so a scan can't see the file half-renamed
     let old = db::clip_path(&core.db.lock(), id)?;
     if !is_clip(&old) {
