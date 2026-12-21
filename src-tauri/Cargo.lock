@@ -2637,7 +2637,7 @@ dependencies = [
 
 [[package]]
 name = "megan"
-version = "1.2.19"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "argon2",

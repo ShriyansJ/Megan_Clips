@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Clip } from "./api";
-import { back, filterClips, go, NO_FILTERS, select, setFilters, setQuery, sortClips, useStore, type Filters } from "./store";
+import { back, filterClips, go, NO_FILTERS, openViewer, select, setFilters, setPrefs, setQuery, sortClips, stepViewer, surprise, useStore, type Filters } from "./store";
 
 const DAY = 86400_000;
 let next = 1;
@@ -124,5 +124,37 @@ describe("sortClips", () => {
   });
   it("orders by game A to Z, newest first within each, unsorted last", () => {
     expect(order("game")).toEqual(ids([a, d, b, c])); // Counter-Strike 2, then Valorant, then unsorted
+  });
+});
+
+describe("Surprise me", () => {
+  const ready = (p: Partial<Clip> = {}) => clip({ cacheKey: "k", ...p });
+  const hearted = [ready({ favourite: true }), ready({ favourite: true })], plain = [ready(), ready(), ready()], match = ready({ recording: true });
+  const viewer = () => useStore.getState().viewer!;
+  beforeEach(() => { useStore.setState({ clips: [...hearted, ...plain, match], viewer: null }); setPrefs({ surpriseFavourites: false }); });
+
+  it("plays every clip once, without recordings, before any comes round again", () => {
+    surprise();
+    const seen = [viewer().id];
+    for (let i = 1; i < 5; i++) { stepViewer(1); seen.push(viewer().id); }
+    expect([...seen].sort()).toEqual(ids([...hearted, ...plain]).sort());
+    stepViewer(1);
+    expect(viewer().id).not.toBe(seen[4]);
+    expect(viewer().list).toHaveLength(5);
+    expect(viewer().surprise).toBe(true);
+  });
+  it("keeps to favourites when asked, and to everything when there are none", () => {
+    setPrefs({ surpriseFavourites: true });
+    surprise(plain[0].id);
+    expect(viewer().id).toBe(plain[0].id); // the clip that's playing carries on
+    expect(viewer().list.slice(1).sort()).toEqual(ids(hearted).sort());
+    useStore.setState({ clips: plain });
+    surprise();
+    expect(viewer().list).toHaveLength(3);
+  });
+  it("leaves other lists stopping at their ends", () => {
+    openViewer(plain[1].id, ids(plain));
+    stepViewer(1); stepViewer(1);
+    expect(viewer().id).toBe(plain[2].id);
   });
 });

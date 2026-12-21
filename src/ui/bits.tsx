@@ -71,7 +71,7 @@ export function Popover({ at, onClose, children, className = "" }: { at: { x: nu
     return () => { removeEventListener("pointerdown", down, true); removeEventListener("keydown", key, true); removeEventListener("blur", blur); };
   }, []);
   return createPortal(
-    <div ref={ref} style={pos} className={`pop fixed z-50 max-h-[calc(100vh-16px)] animate-pop overflow-y-auto p-1.5 ${className}`}>{children}</div>,
+    <div ref={ref} data-popover style={pos} className={`pop fixed z-50 max-h-[calc(100vh-16px)] animate-pop overflow-y-auto p-1.5 ${className}`}>{children}</div>,
     document.body,
   );
 }
@@ -143,6 +143,9 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: { titl
     document.body,
   );
 }
+
+/** A dialog or menu is open, so what's behind it stays as it is. */
+export const asking = () => document.querySelector("[role=dialog],[data-popover]") != null;
 
 export function Confirm({ title, body, action, onYes, onClose }: { title: string; body: ReactNode; action: string; onYes: () => void; onClose: () => void }) {
   return (

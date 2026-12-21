@@ -2,12 +2,13 @@ import { listen } from "@tauri-apps/api/event";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { call, type AccountState, type AppInfo, type Clip, type ClippingInfo, type ClipSettings, type ClipStatus, type Collection, type CopyBatch, type Game, type QueueInfo, type SavedClip, type Settings } from "./api";
+import { playable, shuffled } from "./pick";
 import type { Scheme, SchemeBg } from "./tint";
 import { bestLabel, bytes, clipLength, recordingLength } from "./format";
 import type { SeasonPick } from "../ui/Season";
 
 export type Page =
-  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "recordings" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "recap" | "year" | "search" | "similar"
+  | "overview" | "clipping" | "clip-keys" | "clip-saved" | "recordings" | "clip-settings" | "clips" | "games" | "game" | "favourites" | "recent" | "timeline" | "highlights" | "showdown" | "recap" | "year" | "search" | "similar"
   | "collections" | "collection" | "import" | "ai" | "storage" | "settings";
 export type Route = { page: Page; id?: number };
 export type SettingsTab = "general" | "library" | "look" | "megan" | "processing";
@@ -22,11 +23,13 @@ type Prefs = { layout: "grid" | "list"; sort: Sort; collapsed: boolean; volume: 
   /** MEGAN's copy of your own opening picture. */ introImage: string | null; /** Today's photo of Megan on Overview. */ daily: boolean;
   /** Minutes away before the screensaver, or 0 for never. */ saver: number; /** What drifts across the window: the month's, one in particular, or nothing. */ season: SeasonPick;
   /** The colours of buttons and highlights. */ scheme: Scheme; /** The colour of the backgrounds. */ schemeBg: SchemeBg; /** The Settings tab you were last on. */ settingsTab: SettingsTab;
-  /** The sidebar's sections that are open. */ navOpen: string[] };
+  /** The sidebar's sections that are open. */ navOpen: string[];
+  /** Surprise me plays only favourites. */ surpriseFavourites: boolean;
+  /** Which clips Clip showdown puts up. */ showdown: { game: number | "any"; from: "all" | "favourites" | "best" } };
 
 const PREFS = "megan.prefs";
 const prefs = (): Prefs => {
-  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true, saver: 5, season: "month", scheme: "cherry", schemeBg: "tint", settingsTab: "general", navOpen: ["Library"] };
+  const base: Prefs = { layout: "grid", sort: "newest", collapsed: false, volume: 0.8, muted: false, wall: true, tint: true, intro: true, slides: true, introPick: null, introImage: null, daily: true, saver: 5, season: "month", scheme: "cherry", schemeBg: "tint", settingsTab: "general", navOpen: ["Library"], surpriseFavourites: false, showdown: { game: "any", from: "all" } };
   try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") }; } catch { return base; }
 };
 
@@ -35,7 +38,7 @@ type State = {
   clips: Clip[]; byId: Map<number, Clip>; games: Game[]; collections: Collection[]; queue: QueueInfo | null; queueTick: number;
   route: Route; history: Route[]; query: string; filters: Filters; prefs: Prefs;
   selected: Set<number>; anchor: number | null;
-  viewer: { id: number; list: number[]; at?: number } | null;
+  viewer: { id: number; list: number[]; at?: number; /** Playing at random, one after another. */ surprise?: boolean } | null;
   /** The clip being made into a copy for Discord, and the part of it, if a part was chosen. */
   discord: { id: number; range: [number, number] | null } | null;
   /** Clips waiting to be asked how much smaller to make their copies. */
@@ -214,6 +217,25 @@ export function setQuery(query: string) {
 }
 export const setFilters = (f: Partial<Filters>) => set((s) => ({ filters: { ...s.filters, ...f } }));
 export const openViewer = (id: number, list: number[], at?: number) => set({ viewer: { id, list, at }, menu: null });
+/** Random clips back to back, each once before any comes round again. `first` keeps the clip that's playing. */
+export function surprise(first?: number) {
+  const { clips, prefs } = get(), all = clips.filter(playable), favourites = all.filter((c) => c.favourite);
+  const from = prefs.surpriseFavourites && favourites.length ? favourites : all;
+  const rest = shuffled(from.map((c) => c.id).filter((id) => id !== first)), list = first != null ? [first, ...rest] : rest;
+  if (!list.length) return toast("There are no clips to play yet", "bad");
+  set({ viewer: { id: list[0], list, surprise: true }, menu: null });
+}
+/** Moves the viewer along its list. Surprise me shuffles again after the last clip. */
+export function stepViewer(by: number) {
+  const { viewer } = get();
+  if (!viewer) return;
+  const next = viewer.list[viewer.list.indexOf(viewer.id) + by];
+  if (next != null) return set({ viewer: { ...viewer, id: next, at: undefined } });
+  if (!viewer.surprise || by < 0) return;
+  surprise();
+  const again = get().viewer!; // not the clip that just played, straight away
+  if (again.id === viewer.id && again.list.length > 1) set({ viewer: { ...again, id: again.list[1], list: [...again.list.slice(1), again.id] } });
+}
 export const closeViewer = () => set({ viewer: null });
 export const setScene = (scene: Scene | null) => set({ scene });
 export const setWall = (wall: number | null) => set({ wall });

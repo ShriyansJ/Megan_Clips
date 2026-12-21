@@ -1,10 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft, CalendarHeart, ChevronDown, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
-  ScanEye, Scissors, Search, Settings, Sparkles, Square, Trophy, Video, WandSparkles, X,
+  ArrowLeft, CalendarHeart, ChevronDown, PartyPopper, CalendarRange, Clapperboard, Clock3, Copy as Restore, Dices, Download, Film, Keyboard, SlidersHorizontal, FolderInput, Gamepad2, HardDrive, Heart, Home, Layers, Minus, PanelLeft,
+  ScanEye, Scissors, Search, Settings, Sparkles, Square, Swords, Trophy, Video, WandSparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { act, back, dismiss, go, setPrefs, setQuery, useStore, type Page } from "../lib/store";
+import { act, back, dismiss, go, setPrefs, setQuery, surprise, useStore, type Page } from "../lib/store";
 import { Bar, Slit } from "./bits";
 import { Logo, useName } from "./Brand";
 import { InstallButton } from "../pages/AccountSettings";
@@ -25,7 +25,7 @@ const NAV: { title: string; items: { page: Page; label: string; icon: typeof Hom
     { page: "clip-saved", label: "Saved Clips", icon: Film }, { page: "recordings", label: "Recordings", icon: Video }, { page: "clip-settings", label: "Clip Settings", icon: SlidersHorizontal },
   ] },
   { title: "Discover", items: [
-    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "year", label: "Year in Review", icon: PartyPopper }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
+    { page: "highlights", label: "Highlights", icon: Trophy }, { page: "showdown", label: "Clip Showdown", icon: Swords }, { page: "recap", label: "Monthly Recap", icon: CalendarHeart }, { page: "year", label: "Year in Review", icon: PartyPopper }, { page: "search", label: "AI Search", icon: Sparkles }, { page: "similar", label: "Similar Clips", icon: ScanEye }, { page: "collections", label: "Collections", icon: Layers },
   ] },
   { title: "System", items: [
     { page: "import", label: "Import Queue", icon: FolderInput }, { page: "ai", label: "AI Processing", icon: WandSparkles },
@@ -183,6 +183,7 @@ function TopBar() {
           ? <button className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-white/10 hover:text-text" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={14} /></button>
           : <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-sans text-xs text-faint">Ctrl K</kbd>}
       </div>
+      <button className="btn ml-1.5 backdrop-blur-md" title="Play random clips, one after another" aria-label="Surprise me" onClick={() => surprise()}><Dices size={16} /><span className="hidden min-[1080px]:inline">Surprise me</span></button>
       <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
       <WindowControls />
     </div>

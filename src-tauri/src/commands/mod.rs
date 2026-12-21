@@ -43,6 +43,7 @@ mod appearance;
 mod collections;
 mod jobs;
 mod search;
+mod showdown;
 mod storage;
 
 pub use login::*;
@@ -58,6 +59,7 @@ pub use appearance::*;
 pub use collections::*;
 pub use jobs::*;
 pub use search::*;
+pub use showdown::*;
 pub use storage::*;
 
 fn bail_reply(msg: &str) -> anyhow::Result<()> {

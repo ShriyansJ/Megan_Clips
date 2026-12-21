@@ -1,15 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Layers, Maximize, Minimize, Minimize2, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
+  Check, ChevronDown, ChevronLeft, ChevronRight, Dices, ExternalLink, FolderOpen, Heart, Layers, Maximize, Minimize, Minimize2, Pause, Play, Plus, RotateCw, ScanEye, Scissors, Send, SkipForward, StepBack, StepForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { call, clipUrl, fileUrl, type Clip, type ClipDetail } from "../lib/api";
 import { bestLabel, bytes, clipTitle, clock, dateTime, percent } from "../lib/format";
-import { act, closeViewer, go, openMade, setPrefs, toast, useGameMap, useStore } from "../lib/store";
+import { act, closeViewer, go, openMade, setPrefs, stepViewer, surprise, toast, useGameMap, useStore } from "../lib/store";
 import { openDiscord } from "./Discord";
 import { AskDialogs, CollectionPicker, GamePicker, type Ask } from "./Actions";
-import { Bar, Dot, gameColour, Popover, Select } from "./bits";
+import { asking, Bar, Dot, gameColour, Popover, Select } from "./bits";
 import { Name } from "./Brand";
 import { Fav } from "./ClipCard";
 import { revealCopy, useCopyOf } from "./Copies";
@@ -58,22 +58,24 @@ export function Viewer() {
   const before = useRef(document.activeElement as HTMLElement | null);
   useEffect(() => () => { requestAnimationFrame(() => before.current?.focus?.({ preventScroll: true })); }, []);
 
+  // Kept here rather than in the player, so going to another clip doesn't leave full screen.
+  const [full, setFull] = useState(false);
+  const fullscreen = useCallback((on: boolean) => { setFull(on); void getCurrentWindow().setFullscreen(on); }, []);
+  useEffect(() => () => { void getCurrentWindow().isFullscreen().then((f) => { if (f) void getCurrentWindow().setFullscreen(false); }); }, []);
+
   const at = viewer.list.indexOf(viewer.id);
-  const step = useCallback((d: number) => {
-    const next = viewer.list[at + d];
-    if (next != null) useStore.setState({ viewer: { id: next, list: viewer.list } });
-  }, [viewer, at]);
   if (!clip) return null;
   return (
     <section aria-label={`Viewing ${clip.name}`} className="absolute inset-0 z-30 flex animate-fade flex-col">
       <div className="flex items-center gap-3 px-5 pb-3">
         <button className="btn btn-ghost btn-icon" aria-label="Close" title="Close (Esc)" onClick={closeViewer}><X size={18} /></button>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold" title={clip.path}>{clipTitle(clip, clip.gameId != null ? games.get(clip.gameId)?.name : null).text}</h1>
+        {viewer.surprise && <SurpriseBar id={clip.id} />}
         {viewer.list.length > 1 && (
           <div className="num flex items-center gap-1 text-muted">
-            <button className="btn btn-ghost btn-icon" aria-label="Previous clip" title="Previous (P)" disabled={at <= 0} onClick={() => step(-1)}><ChevronLeft size={18} /></button>
+            <button className="btn btn-ghost btn-icon" aria-label="Previous clip" title="Previous (P)" disabled={at <= 0} onClick={() => stepViewer(-1)}><ChevronLeft size={18} /></button>
             <span>{(at + 1).toLocaleString()} of {viewer.list.length.toLocaleString()}</span>
-            <button className="btn btn-ghost btn-icon" aria-label="Next clip" title="Next (N)" disabled={at >= viewer.list.length - 1} onClick={() => step(1)}><ChevronRight size={18} /></button>
+            <button className="btn btn-ghost btn-icon" aria-label="Next clip" title="Next (N)" disabled={!viewer.surprise && at >= viewer.list.length - 1} onClick={() => stepViewer(1)}><ChevronRight size={18} /></button>
           </div>
         )}
         <RenameButton id={clip.id} size={16} className="btn btn-ghost btn-icon" />
@@ -81,21 +83,36 @@ export function Viewer() {
         <RecycleButton id={clip.id} size={17} className="btn btn-ghost btn-icon" />
       </div>
       <div className="flex min-h-0 flex-1 gap-5 px-5 pb-5">
-        <Player key={clip.id} clip={clip} detail={detail} startAt={viewer.at} step={step} seeker={seeker} />
+        <Player key={clip.id} clip={clip} detail={detail} startAt={viewer.at} seeker={seeker} full={full} fullscreen={fullscreen} goesOn={!!viewer.surprise && viewer.list.length > 1} />
         <Info clip={clip} detail={detail} seek={(t) => seeker.current?.(t)} />
       </div>
     </section>
   );
 }
 
-function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: ClipDetail | null; startAt?: number; step: (d: number) => void; seeker: RefObject<((t: number) => void) | null> }) {
+/** Says that clips are playing at random, and lets you keep it to your favourites. */
+function SurpriseBar({ id }: { id: number }) {
+  const only = useStore((s) => s.prefs.surpriseFavourites), any = useStore((s) => s.clips.some((c) => c.favourite));
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="flex items-center gap-1.5 text-accent"><Dices size={16} /><span className="hidden font-medium lg:inline">Surprise me</span></span>
+      <button className="btn !h-8" aria-pressed={only && any} disabled={!any} title={any ? "Play only clips you've hearted" : "Heart some clips first"} onClick={() => { setPrefs({ surpriseFavourites: !only }); surprise(id); }}>
+        <Heart size={14} fill={only && any ? "currentColor" : "none"} />Favourites only</button>
+    </div>
+  );
+}
+
+/** `goesOn` plays the next clip when this one ends, instead of starting it again. */
+function Player({ clip, detail, startAt, seeker, full, fullscreen, goesOn }: {
+  clip: Clip; detail: ClipDetail | null; startAt?: number; seeker: RefObject<((t: number) => void) | null>; full: boolean; fullscreen: (on: boolean) => void; goesOn: boolean;
+}) {
   const video = useRef<HTMLVideoElement>(null), frame = useRef<HTMLDivElement>(null), idle = useRef(0), resume = useRef(startAt ?? 0);
   const opened = useRef(clip.size); // its file isn't replaced while it's open here
   /** False until a click starts on the video itself, so double-clicking a card to open it does not also pause and go fullscreen. */
   const pressed = useRef(false);
   const [src, setSrc] = useState(clip.path), [mode, setMode] = useState<"ok" | "converting" | "failed">("ok");
   const [playing, setPlaying] = useState(false), [time, setTime] = useState(startAt ?? 0), [length, setLength] = useState(clip.duration ?? 0);
-  const [speed, setSpeed] = useState(1), [full, setFull] = useState(false), [quiet, setQuiet] = useState(false), [progress, setProgress] = useState(0), [problem, setProblem] = useState("");
+  const [speed, setSpeed] = useState(1), [quiet, setQuiet] = useState(full), [progress, setProgress] = useState(0), [problem, setProblem] = useState("");
   const volume = useStore((s) => s.prefs.volume), muted = useStore((s) => s.prefs.muted);
   const [trim, setTrim] = useState<Range | null>(null), [saving, setSaving] = useState(false), trimRef = useRef<Range | null>(null);
   trimRef.current = trim;
@@ -179,8 +196,12 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     }
   };
   const nudge = useCallback((frames: number) => { video.current!.pause(); seek(video.current!.currentTime + frames / (clip.fps || 60)); }, [seek, clip.fps]);
-  const fullscreen = useCallback((on: boolean) => { setFull(on); void getCurrentWindow().setFullscreen(on); }, []);
-  useEffect(() => () => { void getCurrentWindow().isFullscreen().then((f) => { if (f) void getCurrentWindow().setFullscreen(false); }); }, []);
+  /** Moves on, unless you're in the middle of something with this clip: then it plays again. */
+  const ended = () => {
+    if (!trimRef.current && !asking()) return stepViewer(1);
+    seek(trimRef.current?.start ?? 0);
+    void video.current!.play();
+  };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -188,7 +209,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
       const v = video.current!, p = useStore.getState().prefs;
       const actions: Record<string, () => void> = {
         " ": toggle, k: toggle, ArrowLeft: () => seek(v.currentTime - 5), ArrowRight: () => seek(v.currentTime + 5), j: () => seek(v.currentTime - 10), l: () => seek(v.currentTime + 10),
-        ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => step(1), p: () => step(-1), h: () => (e.shiftKey ? lastMoment() : nextMoment()),
+        ",": () => nudge(-1), ".": () => nudge(1), m: () => setPrefs({ muted: !p.muted }), f: () => fullscreen(!full), n: () => stepViewer(1), p: () => stepViewer(-1), h: () => (e.shiftKey ? lastMoment() : nextMoment()),
         ArrowUp: () => setPrefs({ volume: Math.min(1, p.volume + 0.05), muted: false }), ArrowDown: () => setPrefs({ volume: Math.max(0, p.volume - 0.05) }),
         Home: () => seek(0), Escape: () => (trimRef.current ? setTrim(null) : full ? fullscreen(false) : closeViewer()),
         t: toggleTrim, i: () => mark("start"), o: () => mark("end"), d: discord, Delete: () => askRecycle([clip.id]), F2: () => askRename(clip.id),
@@ -198,7 +219,7 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [toggle, seek, nudge, fullscreen, full, step, nextMoment, lastMoment, toggleTrim, mark, discord]);
+  }, [toggle, seek, nudge, fullscreen, full, nextMoment, lastMoment, toggleTrim, mark, discord]);
 
   const wake = () => { setQuiet(false); clearTimeout(idle.current); idle.current = window.setTimeout(() => setQuiet(true), 2200); };
   useEffect(() => () => clearTimeout(idle.current), []);
@@ -211,8 +232,8 @@ function Player({ clip, detail, startAt, step, seeker }: { clip: Clip; detail: C
       {!full && <LiveGlow video={video} playing={playing} />}
       <div ref={frame} onPointerMove={wake} className={`${full ? "fixed inset-0 z-[70]" : "relative min-h-0 overflow-hidden rounded-xl"} flex flex-col bg-black ${hide ? "cursor-none" : ""}`}>
         <div className={`relative min-h-0 ${full ? "flex-1" : ""}`} style={full ? undefined : { aspectRatio: `${clip.width || 16} / ${clip.height || 9}` }}>
-          <video ref={video} loop playsInline disablePictureInPicture className="absolute inset-0 size-full object-contain" onClick={(e) => { if (e.detail === 1) pressed.current = true; if (pressed.current) toggle(); }} onDoubleClick={() => { if (pressed.current) fullscreen(!full); }}
-            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+          <video ref={video} loop={!goesOn} playsInline disablePictureInPicture className="absolute inset-0 size-full object-contain" onClick={(e) => { if (e.detail === 1) pressed.current = true; if (pressed.current) toggle(); }} onDoubleClick={() => { if (pressed.current) fullscreen(!full); }}
+            onEnded={ended} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => { if (isFinite(e.currentTarget.duration)) setLength(e.currentTarget.duration); if (!e.currentTarget.videoWidth) void fail(); }}
             onError={(e) => { if (e.currentTarget.getAttribute("src")) void fail(); }} />
           {mode !== "ok" && (

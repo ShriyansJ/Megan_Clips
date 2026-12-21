@@ -12,6 +12,7 @@ import { Overview } from "./pages/Overview";
 import { RecapPage } from "./pages/Recap";
 import { YearPage } from "./pages/Year";
 import { SettingsPage } from "./pages/Settings";
+import { Showdown } from "./pages/Showdown";
 import { Storage } from "./pages/Storage";
 import { Welcome } from "./pages/Welcome";
 import { ContextMenu } from "./ui/Actions";
@@ -43,6 +44,7 @@ function Page({ route }: { route: Route }) {
     case "recent": return <Recent />;
     case "timeline": return <Timeline />;
     case "highlights": return <Highlights />;
+    case "showdown": return <Showdown />;
     case "recap": return <RecapPage id={route.id} />;
     case "year": return <YearPage id={route.id} />;
     case "search": return <Search />;

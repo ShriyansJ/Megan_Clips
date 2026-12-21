@@ -15,7 +15,7 @@ async function recycle(ids: number[]) {
   if (s.viewer && gone.has(s.viewer.id)) {
     const { list, id } = s.viewer, at = list.indexOf(id);
     const next = list.slice(at + 1).find((i) => !gone.has(i)) ?? list.slice(0, at).reverse().find((i) => !gone.has(i));
-    useStore.setState({ viewer: next != null ? { id: next, list: list.filter((i) => !gone.has(i)) } : null });
+    useStore.setState({ viewer: next != null ? { ...s.viewer, id: next, at: undefined, list: list.filter((i) => !gone.has(i)) } : null });
   }
   let r: Recycled;
   try {

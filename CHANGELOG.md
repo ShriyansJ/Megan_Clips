@@ -2,6 +2,16 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.3.0 · 2026-12-21
+
+Two new ways to enjoy your clips: Surprise me and Clip Showdown.
+
+- **Surprise me**, beside the search box on every page, plays random clips one after another. Every clip gets a turn before any comes round again. Press N to skip, or turn on Favourites only to keep it to the clips you've hearted.
+- **Clip Showdown**, under Discover, puts two clips side by side and you pick the better one: click it, or press the left or right arrow. Keep going and your own top 10 builds up.
+- Point at a clip in a showdown to hear it. Can't decide? Press the down arrow for two others. Ctrl+Z takes your last pick back.
+- Choose one game, your favourites, or only your best rounds, and save your top 10 as a collection.
+- Going to the next clip in full screen now stays in full screen.
+
 ## 1.2.19 · 2026-12-20
 
 Find damaged clips in your library.

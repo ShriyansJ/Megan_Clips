@@ -39,14 +39,14 @@ export function useTagNames() {
   return useMemo(() => [...new Set(clips.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)), [clips]);
 }
 
-export type Ask = { kind: "tag" | "collection"; ids: number[] } | null;
+export type Ask = { kind: "tag" | "collection"; ids: number[]; /** What to suggest calling it. */ name?: string } | null;
 export function AskDialogs({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const tags = useTagNames();
   if (!ask) return null;
   const n = plural(ask.ids.length, "clip");
   return ask.kind === "tag"
     ? <NameDialog title={`Tag ${n}`} label="Tag" action="Add tag" suggestions={tags} onClose={onClose} onSave={(name) => void act("add_tag", { ids: ask.ids, name }, `Tagged ${n}`)} />
-    : <NameDialog title="New collection" label="Name" action="Create" onClose={onClose} onSave={async (name) => {
+    : <NameDialog title="New collection" label="Name" initial={ask.name} action="Create" onClose={onClose} onSave={async (name) => {
         const id = await act<number>("save_collection", { id: null, name });
         if (id == null) return;
         if (ask.ids.length) await setInCollection(id, ask.ids, true, `Added ${n} to ${name}`);

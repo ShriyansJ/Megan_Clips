@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.2.19_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.3.0_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
    yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
@@ -95,6 +95,14 @@ it, square for a post or tall for a story: save it, or copy it and paste it stra
 every day you clipped, the games you played most and your best rounds, compared with the year before. Through December,
 Overview tells you it's there. It has a **Share** picture too.
 
+**Surprise me.** The button beside the search box plays random clips one after another, each once before any comes round
+again. Press **N** to skip one, or turn on **Favourites only**. Recordings of whole matches are left out.
+
+**Clip Showdown.** Under **Discover → Clip Showdown**, two clips play side by side and you pick the better one: click it, or
+press **←** or **→**. **↓** skips to two others and **Ctrl+Z** takes a pick back. Point at a clip to hear it. Your picks build
+your own top 10, for every game or just one, which **Save as collection** keeps. Beating a good clip counts for more than
+beating a weak one, and MEGAN chooses who meets next so good clips climb quickly.
+
 **Make it yours.** Settings is split into tabs, and the search box at the top finds any setting. Click a
 sidebar section's name to fold it away; MEGAN remembers which are open. To rename a clip, right-click it and choose
 **Rename**, press F2, or click the pencil in the viewer: the file on your PC is renamed too, and its tags, favourite and
@@ -169,6 +177,7 @@ update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDAT
 | AI | `ai/` | OpenCLIP ViT-B/32 through ONNX Runtime, Windows OCR, and the scoring in `classify.rs`. |
 | Highlights | `highlights.rs` | Reads the Valorant kill feed from the picture. No AI model involved. |
 | Account | `account.rs` | Your sign-in. Passwords and recovery codes are stored as Argon2id hashes. Until you sign in, the window can't use any other command. |
+| Clip Showdown | `src/lib/pick.ts`, `commands/showdown.rs` | Your picks are kept in the database. The ranking is worked out from all of them at once (a Bradley-Terry model), so the order you picked in doesn't matter. |
 | Posting | `webhooks.rs` | Posts a Discord-sized copy to a channel through its webhook. Only Discord's own addresses are accepted, and the link never reaches the window. |
 | Discord | `presence.rs` | Rich Presence through the Discord app's local pipe, only while clipping and only when turned on. |
 | What's new | `whats_new.rs` | Shows the notes in `CHANGELOG.md` (built into the app) for every version since the one you last opened. |
