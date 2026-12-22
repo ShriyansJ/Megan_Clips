@@ -136,21 +136,47 @@ pub fn game_in_front(always: &[String], never: &[String]) -> bool {
         if describe(h).is_some_and(|a| is_game(&a.exe, &windows_games(), always, never)) {
             return true;
         }
-        // The desktop and taskbar fill the screen too, and aren't in the way of anything.
-        let mut class = [0u16; 64];
-        let len = GetClassNameW(h, &mut class).max(0) as usize;
-        if matches!(String::from_utf16_lossy(&class[..len]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") || IsIconic(h).as_bool() {
-            return false;
-        }
+        fills_screen(h).is_some()
+    }
+}
+
+/// The screen a window covers from edge to edge, if it does.
+fn covers_screen(h: HWND) -> Option<HMONITOR> {
+    unsafe {
         let (mut r, mut m) = (RECT::default(), MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() });
         let screen = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-        GetWindowRect(h, &mut r).is_ok()
+        let covers = GetWindowRect(h, &mut r).is_ok()
             && GetMonitorInfoW(screen, &mut m).as_bool()
             && r.left <= m.rcMonitor.left
             && r.top <= m.rcMonitor.top
             && r.right >= m.rcMonitor.right
-            && r.bottom >= m.rcMonitor.bottom
+            && r.bottom >= m.rcMonitor.bottom;
+        covers.then_some(screen)
     }
+}
+
+/// The screen an app's window fills, as a fullscreen game does. Not the desktop, which fills it too.
+pub fn fills_screen(h: HWND) -> Option<HMONITOR> {
+    if h.is_invalid() || is_desktop(h) || unsafe { IsIconic(h) }.as_bool() {
+        return None;
+    }
+    covers_screen(h)
+}
+
+/// The desktop and taskbar fill the screen too, and aren't in the way of anything.
+fn is_desktop(h: HWND) -> bool {
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(h, &mut class) }.max(0) as usize;
+    matches!(String::from_utf16_lossy(&class[..len]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd")
+}
+
+pub fn same_program(a: HWND, b: HWND) -> bool {
+    let pid = |h: HWND| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        pid
+    };
+    a == b || (pid(a) != 0 && pid(a) == pid(b))
 }
 
 fn is_game(exe: &str, known: &HashSet<String>, always: &[String], never: &[String]) -> bool {

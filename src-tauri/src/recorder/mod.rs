@@ -3,6 +3,7 @@ mod apps;
 mod audio;
 mod buffer;
 pub(crate) mod compress;
+mod direct;
 mod notice;
 mod encoder;
 mod save;

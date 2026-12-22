@@ -1,5 +1,6 @@
 //! Captures one window or screen with Windows' own capture service, the one Game Bar uses. Nothing is injected into the game.
 use super::buffer::{Buffer, SECOND};
+use super::direct::{Direct, Look};
 use super::encoder::{Encoder, Format};
 use super::Aspect;
 use crate::state::lock;
@@ -10,6 +11,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use windows::core::Interface;
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
+use windows::Graphics::SizeInt32;
 use windows::Graphics::DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat};
 use windows::Win32::Foundation::{HWND, HMODULE, POINT, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
@@ -169,9 +171,8 @@ impl Converter {
         t.context("no texture")
     }
 
-    fn convert(&mut self, frame: &Direct3D11CaptureFrame, crop: RECT) -> Result<()> {
+    fn convert(&mut self, source: &ID3D11Texture2D, crop: RECT) -> Result<()> {
         unsafe {
-            let source: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
             let mut d = D3D11_TEXTURE2D_DESC::default();
             source.GetDesc(&mut d);
             if self.processor.as_ref().is_none_or(|p| p.2 != (d.Width, d.Height)) {
@@ -209,7 +210,7 @@ impl Converter {
 
             let mut view = None;
             let desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC { ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, ..Default::default() };
-            self.video.CreateVideoProcessorInputView(&source, list, &desc, Some(&mut view))?;
+            self.video.CreateVideoProcessorInputView(source, list, &desc, Some(&mut view))?;
             let next = (self.at + 1) % TEXTURES;
             let mut stream = D3D11_VIDEO_PROCESSOR_STREAM { Enable: true.into(), pInputSurface: ManuallyDrop::new(view), ..Default::default() };
             let done = self.blit.VideoProcessorBlt(p, self.ring[next].1.as_ref().context("no view")?, 0, std::slice::from_ref(&stream));
@@ -224,14 +225,14 @@ impl Converter {
         &self.ring[self.at].0
     }
 
-    /// The brightest of a few hundred points spread over the picture, from 16 (black) to 235 (white).
-    fn brightest(&mut self) -> Result<u8> {
+    /// The brightness of a few hundred points spread over the picture, from 16 (black) to 235 (white).
+    fn points(&mut self) -> Result<Vec<u8>> {
         if self.readback.is_none() {
             self.readback = Some(Self::texture(&self.device, self.size, true)?);
         }
         let staging = self.readback.as_ref().unwrap();
         let (w, h) = (self.size.0 as usize, self.size.1 as usize);
-        let mut most = 0;
+        let mut points = Vec::with_capacity(24 * 32);
         unsafe {
             self.context.CopyResource(staging, self.current());
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
@@ -239,12 +240,28 @@ impl Converter {
             let (pitch, data) = (m.RowPitch as usize, m.pData as *const u8);
             for y in (0..24).map(|i| (2 * i + 1) * h / 48) {
                 for x in (0..32).map(|i| (2 * i + 1) * w / 64) {
-                    most = most.max(*data.add(y * pitch + x));
+                    points.push(*data.add(y * pitch + x));
                 }
             }
             self.context.Unmap(staging, 0);
         }
-        Ok(most)
+        Ok(points)
+    }
+
+    /// The same points of what's really on the screen, leaving the picture being recorded as it is.
+    fn points_on_screen(&mut self, screen: &mut Direct) -> Result<Option<Vec<u8>>> {
+        let at = self.at;
+        let give_up = now() + SECOND / 15; // a game at 30 fps draws twice in this time
+        let points = loop {
+            match screen.look(|texture, all| self.convert(texture, all)) {
+                Ok(Look::Picture) => break self.points().map(Some),
+                Ok(Look::Nothing) if now() < give_up => std::thread::sleep(Duration::from_millis(1)),
+                Ok(_) => break Ok(None),
+                Err(e) => break Err(e),
+            }
+        };
+        self.at = at;
+        points
     }
 
     /// A small JPEG of exactly what is being recorded.
@@ -273,6 +290,57 @@ impl Converter {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img)?;
         Ok(out)
+    }
+}
+
+/// Black, apart from a mouse pointer: Windows still draws that over a game it can't see.
+fn is_dark(points: &[u8]) -> bool {
+    points.iter().filter(|p| **p >= 24).count() <= 4
+}
+
+/// Whether two pictures are of different things, not just a message popping up over one of them.
+fn differ(a: &[u8], b: &[u8]) -> bool {
+    a.iter().zip(b).filter(|(a, b)| a.abs_diff(**b) > 12).count() * 4 > a.len()
+}
+
+/// Windows' usual capture of a window or screen, which can be stopped and started again.
+struct Usual {
+    rt: IDirect3DDevice,
+    item: GraphicsCaptureItem,
+    whole: SizeInt32,
+    fps: u32,
+    running: Option<(GraphicsCaptureSession, Direct3D11CaptureFramePool)>,
+}
+
+impl Usual {
+    fn start(&mut self) -> Result<()> {
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&self.rt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, self.whole)?;
+        let session = pool.CreateCaptureSession(&self.item)?;
+        allow_borderless();
+        let _ = session.SetIsBorderRequired(false);
+        // Just under one frame: a 240 Hz game is copied about as often as it's recorded, not 240 times a second.
+        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: SECOND / i64::from(self.fps) * 9 / 10 });
+        session.StartCapture().context("Windows would not start recording this")?;
+        self.running = Some((session, pool));
+        Ok(())
+    }
+
+    fn newest(&self) -> Option<Direct3D11CaptureFrame> {
+        let (_, pool) = self.running.as_ref()?;
+        std::iter::from_fn(|| pool.TryGetNextFrame().ok()).last()
+    }
+
+    fn stop(&mut self) {
+        if let Some((session, pool)) = self.running.take() {
+            let _ = session.Close();
+            let _ = pool.Close();
+        }
+    }
+}
+
+impl Drop for Usual {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -317,37 +385,28 @@ pub fn run(p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool) 
         let format = Format { width: size.0, height: size.1, fps: p.fps, bitrate: bitrate(size.0, size.1, p.fps, p.quality) };
 
         let mut encoder = Encoder::new(&device, &format)?;
-        let mut converter = Converter::new(device, context, size, p.aspect)?;
+        let mut converter = Converter::new(device.clone(), context, size, p.aspect)?;
         *lock(&out.size) = Some((size.0, size.1, encoder.name.clone()));
         tracing::info!("clipping {:?} at {}x{} {} fps, {} kb/s, {}", p.source, size.0, size.1, p.fps, format.bitrate / 1000, encoder.name);
 
         let rt: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)?.cast()?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&rt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, whole)?;
-        let session = pool.CreateCaptureSession(&item)?;
-        allow_borderless();
-        let _ = session.SetIsBorderRequired(false);
-        // Just under one frame: a 240 Hz game is copied about as often as it's recorded, not 240 times a second.
-        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: SECOND / i64::from(p.fps) * 9 / 10 });
-        session.StartCapture().context("Windows would not start recording this")?;
-        let result = record(p, buffer, out, stop, &pool, &mut converter, &mut encoder, (whole.Width, whole.Height), crop);
-        close(session, pool);
-        result
+        let mut usual = Usual { rt, item, whole, fps: p.fps, running: None };
+        usual.start()?;
+        record(p, buffer, out, stop, &device, &mut usual, &mut converter, &mut encoder, crop)
     }
-}
-
-fn close(session: GraphicsCaptureSession, pool: Direct3D11CaptureFramePool) {
-    let _ = session.Close();
-    let _ = pool.Close();
 }
 
 #[allow(clippy::too_many_arguments)]
 fn record(
-    p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool, pool: &Direct3D11CaptureFramePool, converter: &mut Converter,
-    encoder: &mut Encoder, whole: (i32, i32), crop: RECT,
+    p: &Params, buffer: &Mutex<Buffer>, out: &Output, stop: &AtomicBool, device: &ID3D11Device, usual: &mut Usual, converter: &mut Converter,
+    encoder: &mut Encoder, crop: RECT,
 ) -> Result<End> {
     let (start, fps) = { let b = lock(buffer); (b.start, b.fps) };
     let (mut n, mut resized, mut previewed, opened) = (None::<i64>, None::<i64>, 0, now());
-    let (mut checked, mut dark) = (now(), 0);
+    let (mut checked, mut dark_since) = (now(), None::<i64>);
+    // A fullscreen game can be hidden from the usual capture, so then the screen itself is recorded. See `direct`.
+    // It's on trial first, for a second in which nothing of it is recorded, and isn't tried again if it's unsteady.
+    let (mut direct, mut trial, mut arrived, mut unsteady) = (None::<Direct>, None::<(Direct, i64)>, now(), false);
     loop {
         if stop.load(Ordering::Relaxed) {
             return Ok(End::Stopped);
@@ -358,16 +417,36 @@ fn record(
                 return Ok(End::Closed);
             }
         }
-        let mut newest = None;
-        while let Ok(f) = pool.TryGetNextFrame() {
-            newest = Some(f);
+        if let Some(d) = &mut direct {
+            match d.look(|texture, all| converter.convert(texture, all)) {
+                Ok(Look::Picture) => _ = n.get_or_insert((t - start) * fps / SECOND),
+                Ok(Look::Nothing) => {}
+                other => {
+                    tracing::info!("back to the usual capture: {other:?}");
+                    unsteady |= matches!(other, Ok(Look::Unsteady));
+                    (direct, arrived) = (None, t);
+                    usual.start()?;
+                }
+            }
         }
-        if let Some(f) = newest {
-            let s = f.ContentSize()?;
+        if let Some((d, _)) = &mut trial {
+            match d.look(|_, _| Ok(())) {
+                Ok(Look::Picture | Look::Nothing) => {}
+                other => {
+                    tracing::info!("the screen can't be recorded directly: {other:?}");
+                    unsteady |= matches!(other, Ok(Look::Unsteady));
+                    trial = None;
+                }
+            }
+        }
+        if let Some(f) = usual.newest() {
+            arrived = t;
+            let (s, whole) = (f.ContentSize()?, (usual.whole.Width, usual.whole.Height));
             let minimised = matches!(p.source, Source::Window(h) if unsafe { IsIconic(HWND(h as _)) }.as_bool());
             if !minimised {
                 resized = if (s.Width, s.Height) == whole { None } else { resized.or(Some(t)) };
-                converter.convert(&f, crop)?;
+                let texture = unsafe { f.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()? };
+                converter.convert(&texture, crop)?;
                 n.get_or_insert((t - start) * fps / SECOND);
             }
             let _ = f.Close();
@@ -377,6 +456,17 @@ fn record(
             return Ok(End::Restart);
         }
         let Some(next) = n.as_mut() else {
+            if direct.is_none() && !unsteady && t - opened > SECOND * 2 {
+                match trial.take() {
+                    None => trial = Direct::open(p.source, device, p.fps).map(|d| (d, t)),
+                    Some((d, since)) if t - since > SECOND => {
+                        tracing::info!("nothing came from the usual capture, so the screen is recorded directly");
+                        usual.stop();
+                        direct = Some(d);
+                    }
+                    waiting => trial = waiting,
+                }
+            }
             if t - opened > SECOND * 8 {
                 bail!("Windows isn't sending a picture of this window. Try clipping the whole screen instead.");
             }
@@ -403,12 +493,37 @@ fn record(
             encoder.push(converter.current(), *next)?;
             *next += 1;
         }
-        // Exclusive fullscreen hides a game from Windows' capture, leaving only black. Say so rather than save dark clips.
-        if t - checked > SECOND * 2 {
+        // Looked at more often once something seems wrong.
+        if t - checked > if dark_since.is_some() || trial.is_some() { SECOND / 2 } else { SECOND * 2 } {
             checked = t;
-            if let Ok(most) = converter.brightest() {
-                dark = if most < 24 { dark + 1 } else { 0 };
-                out.black.store(dark >= 3, Ordering::Relaxed);
+            if let Ok(points) = converter.points() {
+                dark_since = is_dark(&points).then(|| dark_since.unwrap_or(t));
+                // Still black, so say so rather than save dark clips.
+                let black = dark_since.is_some_and(|since| t - since > SECOND * 5);
+                if black && !out.black.swap(black, Ordering::Relaxed) {
+                    tracing::warn!("the picture has been black for a while");
+                }
+                out.black.store(black, Ordering::Relaxed);
+                // Black or standing still is fine if that's what the game shows. If the screen shows something else,
+                // before and after the trial, the game is hidden from the usual capture.
+                if direct.is_none() && !unsteady && (dark_since.is_some() || t - arrived > SECOND) {
+                    let (mut screen, since) = match trial.take() {
+                        Some((d, since)) => (Some(d), since),
+                        None => (Direct::open(p.source, device, p.fps), t),
+                    };
+                    let seen = screen.as_mut().and_then(|s| converter.points_on_screen(s).ok().flatten());
+                    if let Some(screen) = screen.filter(|_| seen.is_some_and(|seen| differ(&points, &seen))) {
+                        if t - since > SECOND {
+                            tracing::info!("the usual capture can't see this in fullscreen, so the screen is recorded directly");
+                            usual.stop();
+                            direct = Some(screen);
+                        } else {
+                            trial = Some((screen, since));
+                        }
+                    }
+                } else {
+                    trial = None;
+                }
             }
         }
         if out.preview_wanted.load(Ordering::Relaxed) && t - previewed > SECOND / 2 {
@@ -434,6 +549,21 @@ mod tests {
         assert_eq!(bitrate(1920, 1080, 60, 20_000_000), 20_000_000);
         let (half, large) = (bitrate(1920, 1080, 30, 20_000_000), bitrate(2560, 1440, 60, 20_000_000));
         assert!(half > 10_000_000 && half < 14_000_000 && large > 28_000_000 && large < 34_000_000);
+    }
+
+    #[test]
+    fn a_hidden_game_is_told_from_a_dark_one() {
+        let black = vec![16u8; 768];
+        let mut pointer = black.clone();
+        pointer[300..303].fill(235);
+        assert!(is_dark(&black) && is_dark(&pointer), "the mouse pointer over a hidden game is still dark");
+        let mut torch = black.clone();
+        torch[300..320].fill(90);
+        assert!(!is_dark(&torch), "a dark cave with a light in it is a picture");
+        // A message popping up over a still game isn't a different picture; a game over black is.
+        let mut popup = black.clone();
+        popup[..40].fill(200);
+        assert!(!differ(&black, &popup) && !differ(&black, &pointer) && differ(&black, &[120; 768]));
     }
 
     /// Feeds the encoder a busy picture with no window or screen involved, and says how much memory the recording takes.

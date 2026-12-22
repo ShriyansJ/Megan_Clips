@@ -121,7 +121,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
           <span className="line-clamp-2 min-w-0">{title}</span>
         </p>
         <p className={`mt-2 max-w-[52ch] ${state === "problem" ? "text-warn" : "text-muted"}`}>{recording != null ? recText : text}</p>
-        {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in exclusive fullscreen, Windows can't see it: switch to borderless or windowed in its video settings.</p>}
+        {live && status?.black && <p className="mt-2 flex items-start gap-2 text-warn"><TriangleAlert size={14} className="mt-[3px] shrink-0" />The picture has been completely black for a while. If {clippedName(status)} is in fullscreen, Windows may be hiding it: switch to borderless in its video settings, or untick Disable fullscreen optimisations in its .exe's Properties, under Compatibility.</p>}
         {[status?.soundTrouble, status?.micTrouble].filter(Boolean).map((t) => <p key={t} className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{t}.{t!.startsWith("Your chosen") ? "" : " Trying again."}</p>)}
         {!ffmpeg && <p className="mt-2 flex items-center gap-2 text-warn"><TriangleAlert size={14} className="shrink-0" />{gettingFfmpeg ? "Clips can be saved in a minute, once FFmpeg has finished downloading." : "Clips can't be saved without FFmpeg."} <FfmpegButton /></p>}
         {clip.on ? <>

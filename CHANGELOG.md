@@ -2,6 +2,15 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.3.1 · 2026-12-22
+
+Better clips of fullscreen games.
+
+- Some games in fullscreen could come out black, with only the mouse pointer showing. When that happens, MEGAN now notices within a few seconds and records the screen the game is on instead. Nothing is added to the game itself.
+- It only does this while the game is in front, so switching to another window never puts your desktop in a clip. Messages that pop up over the game are in the clip though, and the mouse pointer isn't.
+- The same goes for clipping your whole screen, which could freeze on the desktop behind a fullscreen game.
+- A few older games in exclusive fullscreen still can't be recorded. The Recorder page says so, and what to change: switch the game to borderless, or untick Disable fullscreen optimisations for it in Windows.
+
 ## 1.3.0 · 2026-12-21
 
 Two new ways to enjoy your clips: Surprise me and Clip Showdown.

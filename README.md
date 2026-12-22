@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.3.0_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.3.1_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
    yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
@@ -121,8 +121,11 @@ moving the mouse brings MEGAN back. Neither runs while a game is open. Each of t
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
 fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and
 carries on when you stop. To let it keep working while you play, turn on Settings → AI and processing → **Keep working
-while I play**. If the
-Recorder says the picture is black, the game is in exclusive fullscreen; switch it to borderless or windowed.
+while I play**. If
+Windows hides a fullscreen game from recorders, MEGAN records the screen it's on instead, only while the game is in front;
+messages that pop up over the game are then in the clip, and the mouse pointer isn't. If the Recorder still says the picture
+is black, switch the game to borderless, or untick **Disable fullscreen optimisations** under Properties → Compatibility
+for the game's .exe.
 If MEGAN says Windows won't let it save in a folder, Windows Security's Controlled folder access is blocking it: allow
 MEGAN under Virus & threat protection → Ransomware protection, or choose another folder in **Clip Settings**. If you
 haven't chosen a folder, MEGAN saves to `MEGAN Clips` in your user folder instead.

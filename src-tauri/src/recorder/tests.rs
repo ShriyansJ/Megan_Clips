@@ -85,6 +85,7 @@ fn real_compress() {
 #[test]
 #[ignore = "needs a window to record"]
 fn real_window() {
+    let _ = tracing_subscriber::fmt().with_env_filter("megan_lib=info").with_ansi(false).try_init();
     let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let title = std::env::var("MEGAN_WINDOW").unwrap();
     let app = apps::windows(&[], &[]).into_iter().find(|a| a.title.contains(&title)).expect("window not found");
