@@ -55,7 +55,7 @@ function Sidebar() {
     <nav aria-label="Main" className={`relative flex h-full shrink-0 flex-col transition-[width,background-color] duration-200 ease-out ${wall ? "border-r border-white/10 bg-side/30 backdrop-blur-2xl" : "bg-side/70"} ${collapsed ? "w-[60px]" : "w-[228px]"}`}>
       <div data-tauri-drag-region className={`flex h-[60px] shrink-0 items-center gap-2.5 ${collapsed ? "justify-center" : "px-5"}`}>
         <Logo size={38} className="pointer-events-none" />
-        {!collapsed && <span className={`pointer-events-none min-w-0 font-display font-semibold tracking-[0.02em] ${name.length > 10 ? "line-clamp-2 text-[13px] leading-[1.25] break-words" : "truncate text-[16px]"}`}>{name}</span>}
+        {!collapsed && <span data-app-name className={`pointer-events-none min-w-0 font-display font-semibold tracking-[0.02em] ${name.length > 10 ? "line-clamp-2 text-[13px] leading-[1.25] break-words" : "truncate text-[16px]"}`}>{name}</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3">
         {NAV.map((g) => {

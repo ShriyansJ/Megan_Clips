@@ -51,7 +51,7 @@ function Portrait() {
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_58%,var(--color-bg))]" />
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(16_11_11/.35),transparent_22%,transparent_52%,rgb(16_11_11/.92))]" />
       <div className="pointer-events-none absolute right-12 bottom-11 left-11">
-        <p className="font-display text-[46px] leading-none font-semibold tracking-[0.04em] break-words"><Name /></p>
+        <p data-app-name className="font-display text-[46px] leading-none font-semibold tracking-[0.04em] break-words"><Name /></p>
         <p className="mt-3 text-[15px] text-text/75">Beautiful chaos, sorted.</p>
         <div className="pointer-events-auto mt-4 flex w-fit items-center gap-2.5">
           <Arrow small back onClick={() => step(-1)} />

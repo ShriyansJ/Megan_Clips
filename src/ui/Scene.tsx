@@ -47,7 +47,7 @@ export const OPENED = chosen() ?? (() => {
 export const introPhoto = () => chosen() ?? OPENED;
 
 /** A photo behind the window by its place in PHOTOS, or your own opening picture for -1. */
-export const wallPhoto = (i: number): { src: string; focus: string } => {
+export const wallPhoto = (i: number): { src: string; focus: string; face?: number[] } => {
   const own = useStore.getState().prefs.introImage;
   return i === -1 && own ? { src: fileUrl(own), focus: "50% 50%" } : PHOTOS[((i % PHOTOS.length) + PHOTOS.length) % PHOTOS.length];
 };

@@ -6,13 +6,21 @@ const FILES = Object.fromEntries(
   Object.entries(import.meta.glob<string>("../assets/sign-in-*.jpg", { eager: true, import: "default" })).map(([path, src]) => [Number(/(\d+)\.jpg$/.exec(path)![1]), src]),
 );
 
+/** The middle of her face in each photo, as percentages across and down it. The opening aims for it. */
+const FACES = [
+  [42, 30], [50, 21], [46, 38], [46, 50], [40, 19], [58, 38], [32, 32], [45, 50], [50, 19], [51, 29],
+  [46, 37], [45, 36], [52, 21], [46, 37], [66, 28], [54, 17], [54, 42], [40, 30], [42, 18], [44, 25],
+  [52, 34], [54, 36], [51, 33], [70, 25], [35, 33], [47, 19], [50, 13], [25, 23], [50, 27], [52, 39],
+  [49, 41], [47, 21], [60, 12], [52, 21], [53, 38], [34, 32], [42, 32], [50, 45], [54, 17], [38, 30],
+];
+
 /** Photos of Megan, each with the point to keep in view when it's cropped to fit. */
 export const PHOTOS = ([
   "46% 28%", "50% 36%", "44% 38%", "52% 42%", "45% 18%", "58% 30%", "33% 26%", "50% 45%", "53% 22%", "52% 32%",
   "54% 40%", "49% 35%", "50% 22%", "45% 35%", "48% 28%", "50% 12%", "50% 38%", "45% 25%", "45% 20%", "42% 22%",
   "55% 30%", "55% 30%", "40% 27%", "65% 25%", "34% 28%", "50% 15%", "45% 15%", "22% 28%", "52% 30%", "50% 34%",
   "50% 30%", "48% 30%", "55% 25%", "45% 22%", "62% 30%", "44% 32%", "45% 35%", "50% 40%", "50% 15%", "55% 25%",
-]).map((focus, i) => ({ src: FILES[i + 1], focus }));
+]).map((focus, i) => ({ src: FILES[i + 1], focus, face: FACES[i] }));
 
 /** The photos sharp enough to fill the sign-in screen. The rest are too small or soft at that size, but look fine behind the app. */
 export const SHARP = [1, 9, 10, 12, 13, 16, 17, 18, 19, 22, 24, 28, 29, 31, 32, 33, 40].map((n) => n - 1);

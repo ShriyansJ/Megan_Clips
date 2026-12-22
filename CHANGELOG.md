@@ -2,6 +2,13 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.3.2 · 2026-12-22
+
+A new opening.
+
+- MEGAN's eye opens, looks around, then takes you through it into her photo. The name rises across the window and shrinks into its place in the sidebar as your library slides in.
+- It uses the opening photo you chose and the name you gave the app, as before. Click or press any key to skip it, or turn it off in Settings → Megan.
+
 ## 1.3.1 · 2026-12-22
 
 Better clips of fullscreen games.

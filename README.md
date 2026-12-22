@@ -12,7 +12,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.3.1_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
+1. **Install it.** Download `MEGAN_1.3.2_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
    and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
    yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
@@ -108,8 +108,9 @@ sidebar section's name to fold it away; MEGAN remembers which are open. To renam
 **Rename**, press F2, or click the pencil in the viewer: the file on your PC is renamed too, and its tags, favourite and
 collections stay with it. Settings →
 Appearance changes the app's name and picture, and its colours: cherry, rose, violet,
-ocean, ice, mono or any colour you pick, on a tinted, neutral or black background. When MEGAN opens, its cherry eye opens onto
-a sharp photo of Megan, which then softens into the background behind every page. From there the photo changes every
+ocean, ice, mono or any colour you pick, on a tinted, neutral or black background. When MEGAN opens, its cherry eye opens and
+takes you through it to a sharp photo of Megan. The name shrinks into its place in the sidebar, and the photo softens into the
+background behind every page. From there the photo changes every
 10 to 15 seconds, and if Colours from her photo is on, buttons and highlights take their colour from it: blue with a blue photo, pink
 with a pink one. Settings → Megan → Opening photo picks what the opening shows: a different sharp photo each time, one
 photo of Megan every time, or a picture of your own. Overview also shows a sharp photo of her beside your latest clip, a

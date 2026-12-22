@@ -260,7 +260,7 @@ function MeganTab() {
         <Line label="Slideshow" hint={wall ? "Her photo changes every 10 to 15 seconds, fading from one to the next. Off keeps one photo until you open the app again." : "Turn on Megan behind every page to use this."} words="background photo"><Switch label="Slideshow" on={wall && slides} disabled={!wall} onChange={(slides) => setPrefs({ slides })} /></Line>
       </Group>
       <Group title="Opening">
-        <Line label="Opening" hint="Megan's eye opens onto her photo for a moment each time the window opens. Click or press any key to skip it." words="intro startup splash animation"><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
+        <Line label="Opening" hint="Megan's eye opens and takes you through it to her photo each time the window opens. Click or press any key to skip it." words="intro startup splash animation"><Switch label="Opening" on={intro} onChange={(intro) => setPrefs({ intro })} /></Line>
         <Line label="Opening photo" hint={pick === -1 && ownIntro ? "Your own picture." : pick != null && pick >= 0 ? `Always photo ${pick + 1} of Megan.` : "A different sharp photo of Megan each time."} words="intro startup picture"><IntroThumb /><button className="btn" onClick={() => setPicking(true)}>Choose…</button></Line>
       </Group>
       <Group title="More of Megan">
