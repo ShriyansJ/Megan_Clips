@@ -1,0 +1,1 @@
+{ "version": 1, "include": ["/download/*", "/media/*.mp4"], "exclude": [] }

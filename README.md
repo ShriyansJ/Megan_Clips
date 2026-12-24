@@ -6,14 +6,17 @@ A private Windows library for your gaming clips. MEGAN indexes the folders you c
 from with an AI model that runs on your own PC, and lets you browse, search and organise the result. It can also record
 them: press one of four hotkeys while you play to save the last 15 seconds, 30 seconds, 1 minute or 2 minutes.
 
+**[See the website](https://megan-clips.pages.dev)**
+
 **Your videos are never changed.** Games, tags, favourites and collections are database records. MEGAN only reads the
 original files; everything it makes lives in `%LOCALAPPDATA%\app.megan.library`, apart from clips you record. The only
 time a video leaves its folder is when you delete it yourself, and then it goes to the Windows Recycle Bin.
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.3.2_x64-setup.exe` from [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest)
-   and run it. If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
+1. **Install it.** Download `MEGAN_1.3.2_x64-setup.exe` from [the website](https://megan-clips.pages.dev)
+   or [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest) and run it.
+   If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
    yours. Choose a different copy under **Settings → AI and processing → FFmpeg**.
 2. **Create your account.** On first open, choose a username, email and password, then save the recovery code it shows
@@ -163,6 +166,12 @@ disagree or the changelog has no entry for this one. It needs the updater's priv
 safe and private, because every installed copy only accepts updates signed with it, and a lost key means everyone has to
 download the next version by hand. Upload the installer and `latest.json` to a release tagged `v<version>`. To try an
 update without publishing, serve a `latest.json` yourself and point `MEGAN_UPDATE_URL` at it.
+
+**The website.** `website` is all of [megan-clips.pages.dev](https://megan-clips.pages.dev), in plain HTML, CSS and
+JavaScript: open `website/index.html` to see it, and change its files directly. It hands out its own copy of the installer.
+To put it online, sign in to Cloudflare once with `npx wrangler login`, then run
+`node website/publish.mjs "<path to the installer>"`. For a new version of MEGAN, first change the version number and the
+download links in `website/index.html`; it stops if they don't match the installer.
 
 ## How it works
 

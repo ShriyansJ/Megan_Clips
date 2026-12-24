@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MEGAN: your game clips, saved and sorted</title>
+<meta name="description" content="MEGAN is a Windows app that saves your best gaming moments at the press of a key, works out which game each clip is from and files it for you, all on your own PC.">
+<meta name="theme-color" content="#100b0b">
+<meta property="og:title" content="MEGAN: beautiful chaos, sorted">
+<meta property="og:description" content="Save your best gaming moments at the press of a key. MEGAN files your clips under the right game, all on your own PC.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://megan-clips.pages.dev/">
+<meta property="og:image" content="https://megan-clips.pages.dev/media/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://megan-clips.pages.dev/">
+<link rel="icon" href="media/eye.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add("js", matchMedia("(prefers-reduced-motion: reduce)").matches ? "calm" : "live")</script>
+<script src="main.js" defer onerror="document.documentElement.className = 'js'"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="bar">
+  <a class="brand" href="#top" aria-label="Back to the top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M3 32C12 15 22 9 32 9s20 6 29 23c-9 17-19 23-29 23S12 49 3 32Z" fill="#d61f4c"/><circle cx="32" cy="32" r="17" fill="#19070d"/><path class="mark-slit" d="M32 14c4.6 6.4 6 12 6 18s-1.4 11.6-6 18c-4.6-6.4-6-12-6-18s1.4-11.6 6-18Z" fill="#fbeff1"/></svg><span data-name>MEGAN</span></a>
+  <nav aria-label="On this page">
+    <a href="#clipping">Clipping</a><a href="#sorting">Sorting</a><a href="#watching">Watching</a><a href="#recap">Recaps</a><a href="#yours">Colours</a><a href="#privacy">Privacy</a>
+  </nav>
+  <a class="btn btn-small" href="https://megan-clips.pages.dev/download/MEGAN_1.3.2_x64-setup.exe">Download</a>
+</header>
+
+<main id="main">
+
+<!-- The opening: through the eye, into a game, and out into the library. -->
+<section class="dive" id="top">
+  <div class="stage">
+    <div class="hero">
+      <h1><span class="w"><span>Beautiful</span></span> <span class="w"><span>chaos,</span></span> <span class="w"><span>sorted.</span></span></h1>
+      <div class="hero-row">
+        <p class="lead">MEGAN is a Windows app that saves your best gaming moments at the press of a key, then files your clips under the right game.</p>
+        <div class="hero-get">
+          <div class="btns"><a class="btn btn-big" href="https://megan-clips.pages.dev/download/MEGAN_1.3.2_x64-setup.exe" data-dilate><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg>Download for Windows</a><a class="btn btn-big btn-quiet" href="#library" data-tour>Look inside</a></div>
+          <p class="note">Version 1.3.2, 27 MB, for Windows 10 and 11</p>
+        </div>
+      </div>
+    </div>
+    <div class="eye" aria-hidden="true"><div class="lids"><div class="iris"></div></div></div>
+    <div class="game" aria-hidden="true">
+      <div class="film"><video muted playsinline preload="auto" poster="media/fight.webp"><source src="media/fight-small.mp4" type="video/mp4" media="(max-width: 760px)"><source src="media/fight.mp4" type="video/mp4"></video></div>
+      <div class="film-shade"></div>
+      <div class="light"></div>
+    </div>
+    <div class="play">
+      <button class="chord" type="button" aria-label="Alt and F9, press to save a clip"><kbd>Alt</kbd><kbd>F9</kbd></button>
+      <div class="caps">
+        <p class="cap">That was worth keeping.</p>
+        <p class="cap">Press a key.</p>
+        <p class="cap">Saved, even the part before you reached for it.</p>
+      </div>
+    </div>
+    <div class="saved" aria-hidden="true"><i></i><b>Clip saved</b><span>The last 30 seconds of Ashen Vow</span></div>
+    <div class="desk">
+      <div class="desk-words"><h2>Straight into your library.</h2><p>Your clip is there within a second or two, and you never left the game.</p></div>
+      <figure class="win desk-win"><img src="media/library.webp" srcset="media/library-small.webp 1280w, media/library.webp 2200w" sizes="(max-width: 760px) max(860px, 150vw), min(90vw, 1180px)" width="2200" height="1375" alt="The All Clips page in MEGAN: a grid of clips from six games, each with its name, its game and the date."></figure>
+    </div>
+  </div>
+  <span class="spot" id="library"></span>
+</section>
+
+<section class="keys" id="clipping">
+  <div class="wrap split">
+    <h2>It’s always holding the last two minutes.</h2>
+    <p class="lead">While you play, MEGAN keeps the newest stretch ready and lets the rest go. Each key saves a different length of it. Try them<span class="keyed">, here or on your keyboard</span>.</p>
+  </div>
+  <div class="reel" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i><i style="--n:10"></i><i style="--n:11"></i><i style="--n:12"></i><i style="--n:13"></i><i style="--n:14"></i><i style="--n:15"></i><i style="--n:16"></i><i style="--n:17"></i><i class="kept" style="--n:18"></i><i class="kept" style="--n:19"></i><i class="kept" style="--n:20"></i><i class="kept" style="--n:21"></i><i class="kept" style="--n:22"></i><i class="kept" style="--n:23"></i></div>
+  <div class="wrap">
+    <div class="axis" aria-hidden="true"><span>Two minutes ago</span><span>Now</span></div>
+    <div class="chords" role="group" aria-label="Keys that save a clip"><button type="button" class="chord" data-key="F8" data-keep="15" aria-pressed="false"><span class="chord-keys"><kbd>Alt</kbd><kbd>F8</kbd></span><span class="chord-says">15 seconds</span></button><button type="button" class="chord" data-key="F9" data-keep="30" aria-pressed="true"><span class="chord-keys"><kbd>Alt</kbd><kbd>F9</kbd></span><span class="chord-says">30 seconds</span></button><button type="button" class="chord" data-key="F11" data-keep="60" aria-pressed="false"><span class="chord-keys"><kbd>Alt</kbd><kbd>F11</kbd></span><span class="chord-says">1 minute</span></button><button type="button" class="chord" data-key="F12" data-keep="120" aria-pressed="false"><span class="chord-keys"><kbd>Alt</kbd><kbd>F12</kbd></span><span class="chord-says">2 minutes</span></button></div>
+    <dl class="facts">
+      <div><dt>Whole matches too</dt><dd>Alt + F7 starts a recording and stops it again. Your clip keys still work while it runs.</dd></div>
+      <div><dt>Your keys, your lengths</dt><dd>Change any of them, and save anything from 5 seconds to 10 minutes.</dd></div>
+      <div><dt>Light on space</dt><dd>Your graphics card shrinks each clip right after it’s saved, to about a third of the size.</dd></div>
+      <div><dt>The sound you want</dt><dd>Everything you hear, or only the game. Your microphone joins in if you ask it to.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="voice">
+  <div class="wrap">
+    <h2 class="shout"><span>“Megan,</span> <span>clip</span> <span>that.”</span></h2>
+    <div class="wave" aria-hidden="true"><i style="--n:0;--a:0.16"></i><i style="--n:1;--a:0.33"></i><i style="--n:2;--a:0.37"></i><i style="--n:3;--a:0.28"></i><i style="--n:4;--a:0.17"></i><i style="--n:5;--a:0.16"></i><i style="--n:6;--a:0.28"></i><i style="--n:7;--a:0.48"></i><i style="--n:8;--a:0.60"></i><i style="--n:9;--a:0.52"></i><i style="--n:10;--a:0.21"></i><i style="--n:11;--a:0.51"></i><i style="--n:12;--a:0.80"></i><i style="--n:13;--a:0.83"></i><i style="--n:14;--a:0.60"></i><i style="--n:15;--a:0.23"></i><i style="--n:16;--a:0.38"></i><i style="--n:17;--a:0.46"></i><i style="--n:18;--a:0.34"></i><i style="--n:19;--a:0.17"></i><i style="--n:20;--a:0.18"></i><i style="--n:21;--a:0.30"></i><i style="--n:22;--a:0.57"></i><i style="--n:23;--a:0.76"></i><i style="--n:24;--a:0.68"></i><i style="--n:25;--a:0.32"></i><i style="--n:26;--a:0.49"></i><i style="--n:27;--a:0.88"></i><i style="--n:28;--a:0.96"></i><i style="--n:29;--a:0.72"></i><i style="--n:30;--a:0.32"></i><i style="--n:31;--a:0.34"></i><i style="--n:32;--a:0.45"></i><i style="--n:33;--a:0.34"></i><i style="--n:34;--a:0.17"></i><i style="--n:35;--a:0.21"></i><i style="--n:36;--a:0.26"></i><i style="--n:37;--a:0.53"></i><i style="--n:38;--a:0.73"></i><i style="--n:39;--a:0.69"></i><i style="--n:40;--a:0.39"></i><i style="--n:41;--a:0.37"></i><i style="--n:42;--a:0.72"></i><i style="--n:43;--a:0.83"></i><i style="--n:44;--a:0.66"></i><i style="--n:45;--a:0.34"></i><i style="--n:46;--a:0.25"></i><i style="--n:47;--a:0.36"></i><i style="--n:48;--a:0.29"></i><i style="--n:49;--a:0.16"></i><i style="--n:50;--a:0.21"></i><i style="--n:51;--a:0.20"></i><i style="--n:52;--a:0.39"></i><i style="--n:53;--a:0.53"></i><i style="--n:54;--a:0.53"></i><i style="--n:55;--a:0.35"></i></div>
+    <div class="voice-row">
+      <p class="lead">Hands full? Say it out loud and the last 30 seconds are saved.</p>
+      <p>Say it three times first, so it learns how you sound. After that, nobody else in the call can set it off. It understands English, and nothing you say leaves your PC.</p>
+    </div>
+  </div>
+  <div class="saved" aria-hidden="true"><i></i><b>Clip saved</b><span>The last 30 seconds of Boostball</span></div>
+</section>
+
+<section class="sort" id="sorting">
+  <div class="sort-stage">
+    <div class="wrap">
+      <h2>Beautiful chaos, <span class="sorted">sorted.</span></h2>
+      <div class="shelves">
+        <div class="shelf" style="--c:#5aa9ff"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Boostball<small>21 clips</small></span></h3><div class="pile"><img src="media/clips/62.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/10.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/31.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/84.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="shelf" style="--c:#ff5c6c"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Red Quarter<small>18 clips</small></span></h3><div class="pile"><img src="media/clips/1.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/78.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/82.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/39.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="shelf" style="--c:#4fc7b5"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Ashen Vow<small>13 clips</small></span></h3><div class="pile"><img src="media/clips/42.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/59.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/60.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/8.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="shelf" style="--c:#f07fc0"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Midnight Ring<small>13 clips</small></span></h3><div class="pile"><img src="media/clips/49.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/61.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/2.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/57.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="shelf" style="--c:#f0a848"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Last Isle<small>11 clips</small></span></h3><div class="pile"><img src="media/clips/48.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/41.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/47.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/35.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="shelf" style="--c:#6fbf5a"><h3><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>Blockhaven<small>9 clips</small></span></h3><div class="pile"><img src="media/clips/40.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/79.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/16.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><img src="media/clips/15.webp" width="512" height="288" alt="" loading="lazy" decoding="async"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="why">
+  <div class="wrap why-grid">
+    <div>
+      <h2 class="mid">It goes by the picture, not the filename.</h2>
+      <p class="lead">MEGAN looks at what’s on screen, the words in the game and the window the clip came from. Then it tells you how sure it is, and why.</p>
+      <ul class="sure">
+        <li><b>90% or more</b><span>Filed by itself</span></li>
+        <li><b>70 to 89%</b><span>Filed, with a flag so you can check</span></li>
+        <li><b>Below 70%</b><span>Left in Unsorted for you</span></li>
+      </ul>
+    </div>
+    <figure class="reasons">
+      <img src="media/clips/31.webp" width="512" height="288" alt="" loading="lazy" decoding="async">
+      <figcaption>
+        <p class="reasons-game" style="--c:#5aa9ff"><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><b>Boostball</b><span class="num">99%</span></p>
+        <ul><li><b>Picture</b> 90% match across the frames it checked</li><li><b>Words on screen</b> “boostball”</li><li><b>Window</b> title contains “boostball”</li><li><b>Memory</b> looks like clips you sorted here</li></ul>
+      </figcaption>
+    </figure>
+  </div>
+  <div class="wrap">
+    <dl class="facts facts-3">
+      <div><dt>It learns from you</dt><dd>For the library on this page we sorted two clips of each game by hand. MEGAN filed the other 73 itself.</dd></div>
+      <div><dt>Six games from the start</dt><dd>Valorant, Minecraft, Roblox, Counter-Strike 2, Fortnite and Grand Theft Auto V. Add any other game yourself.</dd></div>
+      <div><dt>Runs on your PC</dt><dd>Sorting is optional. It takes one 610 MB download, then nothing has to leave your computer.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="search">
+  <div class="wrap">
+    <div class="split">
+      <h2>Forgot when? Say what happened.</h2>
+      <p class="lead">AI Search looks at the pictures too, so you can describe a moment in your own words. Try one of these.</p>
+    </div>
+    <div class="ask" role="group" aria-label="Example searches"><button type="button" class="chip" aria-pressed="true">a goal in extra time</button><button type="button" class="chip" aria-pressed="false">a house at night</button><button type="button" class="chip" aria-pressed="false">driving in the rain</button><button type="button" class="chip" aria-pressed="false">a knight fighting a giant</button><button type="button" class="chip" aria-pressed="false">gliding onto an island</button></div>
+    <p class="asked"><svg class="i" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg><output>a goal in extra time</output></p>
+    <ul class="found"><li style="--c:#5aa9ff"><img src="media/clips/21.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>18 Jul, 23:05</b><span>Boostball</span></li><li style="--c:#5aa9ff"><img src="media/clips/10.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>Backboard double touch</b><span>Boostball</span></li><li style="--c:#5aa9ff"><img src="media/clips/29.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>28 Nov, 22:01</b><span>Boostball</span></li><li style="--c:#5aa9ff"><img src="media/clips/28.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>28 Nov, 21:26</b><span>Boostball</span></li><li style="--c:#5aa9ff"><img src="media/clips/18.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>4 Apr, 20:09</b><span>Boostball</span></li><li style="--c:#5aa9ff"><img src="media/clips/80.webp" width="512" height="288" alt="" loading="lazy" decoding="async"><b>Sam's pass, my goal</b><span>Boostball</span></li></ul>
+    <p class="note">MEGAN’s real answers for this library, closest match first.</p>
+  </div>
+</section>
+
+<section class="watch" id="watching">
+  <canvas class="glow" width="48" height="27" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h2>Go back to the exact frame.</h2>
+    <div class="player" tabindex="0" role="group" aria-label="A clip to try. Space plays and pauses, the arrow keys move, T trims and D opens the Discord window.">
+      <div class="screen">
+        <video muted loop playsinline preload="none" poster="media/overtime.webp" src="media/overtime.mp4" aria-label="A car scores in extra time in Boostball"></video>
+      </div>
+      <div class="discord" hidden><button type="button" class="icon-btn discord-shut" aria-label="Close the Discord window"><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button><img src="media/discord.webp" width="960" height="1024" loading="lazy" alt="Post on Discord: choose where to send the clip, the trimmed part or the whole clip, and your upload limit. It comes out at 720p, 30 fps, under 10 MB."></div>
+      <div class="controls">
+        <button type="button" class="icon-btn" data-do="play" aria-label="Play or pause"><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" data-on="paused"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" data-on="playing"><rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /></svg></button>
+        <button type="button" class="icon-btn" data-do="back" aria-label="Back one frame"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M13.971 4.285A2 2 0 0 1 17 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z" /> <path d="M21 20V4" /></svg></button>
+        <button type="button" class="icon-btn" data-do="next" aria-label="Forward one frame"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" /> <path d="M3 4v16" /></svg></button>
+        <button type="button" class="icon-btn" data-do="trim" aria-label="Trim" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" /></svg></button>
+        <button type="button" class="icon-btn" data-do="discord" aria-label="Post on Discord"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" /></svg></button>
+        <span class="num time"><b>0:00.0</b><span> / 0:09.6</span></span>
+        <input type="range" class="seek" min="0" max="9.6" step="0.01" value="0" aria-label="Seek">
+        <button type="button" class="speed num" data-do="speed" aria-label="Speed, now normal">1×</button>
+      </div>
+      <div class="film-strip"><div class="keep"><button type="button" class="grip" data-edge="a" aria-label="Start of the part to keep"></button><button type="button" class="grip" data-edge="b" aria-label="End of the part to keep"></button></div><i class="head"></i></div>
+      <p class="kept" aria-live="polite"></p>
+    </div>
+    <ul class="legend">
+      <li><button type="button" data-do="play"><kbd>Space</kbd></button>Play or pause</li>
+      <li><button type="button" data-do="back" aria-label="Comma"><kbd>,</kbd></button><button type="button" data-do="next" aria-label="Full stop"><kbd>.</kbd></button>One frame</li>
+      <li><button type="button" data-do="trim"><kbd>T</kbd></button>Trim</li>
+      <li><button type="button" data-do="discord"><kbd>D</kbd></button>Discord</li>
+      <li><button type="button" data-do="slow"><kbd>0.1×</kbd></button>Slow right down</li>
+    </ul>
+    <dl class="facts facts-3">
+      <div><dt>Keep the good part</dt><dd>Drag the two ends of the strip. Trimming saves a new copy, so the original is never touched.</dd></div>
+      <div><dt>Fits in Discord</dt><dd>Pick your upload limit and MEGAN makes a copy that fits. Paste it in, or post it straight to a channel.</dd></div>
+      <div><dt>The room changes colour</dt><dd>The light around the player follows whatever’s on screen, in the app as well as here.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="kills">
+  <div class="wrap why-grid">
+    <div>
+      <h2 class="mid">Play Valorant?<br>It finds your kills.</h2>
+      <p class="lead">MEGAN reads the kill feed and marks each one on the bar. Press H to jump to the next. Rounds with three or more are kept in Highlights, best first.</p>
+    </div>
+    <div class="kill-demo">
+      <p class="kill-now num" aria-live="polite">Five kills, five marks</p>
+      <div class="kill-bar"><span class="kill-line"></span><button type="button" style="--at:13.33%" data-at="4" aria-label="Kill 1, at 0:04"></button><button type="button" style="--at:31.67%" data-at="9.5" aria-label="Kill 2, at 0:09"></button><button type="button" style="--at:46.67%" data-at="14" aria-label="Kill 3, at 0:14"></button><button type="button" style="--at:70.00%" data-at="21" aria-label="Kill 4, at 0:21"></button><button type="button" style="--at:88.33%" data-at="26.5" aria-label="Kill 5, at 0:26"></button><i class="kill-head"></i></div>
+      <button type="button" class="chord kill-key"><span class="chord-keys"><kbd>H</kbd></span><span class="chord-says">Next kill</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="duel" id="showdown">
+  <div class="wrap">
+    <div class="split">
+      <h2>Which one’s better?</h2>
+      <p class="lead">Clip Showdown plays two clips side by side. Pick one, then do it again, and your top ten builds itself. Go on.</p>
+    </div>
+    <div class="ring">
+      <button type="button" class="side" data-side="0"><video muted loop playsinline preload="none" poster="media/showdown/goal.webp"></video><span><b>Backboard double touch</b><small>Boostball</small></span></button>
+      <span class="vs" aria-hidden="true">vs</span>
+      <button type="button" class="side" data-side="1"><video muted loop playsinline preload="none" poster="media/showdown/knight.webp"></video><span><b>Beat it with the starter sword</b><small>Ashen Vow</small></span></button>
+    </div>
+    <div class="duel-row">
+      <div class="btns"><button type="button" class="btn btn-dark" data-duel="skip">Can’t decide</button><button type="button" class="btn btn-dark" data-duel="undo" disabled><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></svg>Undo</button></div>
+      <ol class="top3" aria-label="Your top three so far"><li>First</li><li>Second</li><li>Third</li></ol>
+    </div>
+  </div>
+</section>
+
+<section class="recap" id="recap">
+  <div class="wrap recap-grid">
+    <div class="recap-words">
+      <h2>Every month gets a recap.</h2>
+      <p class="lead">Your clip of the month, what you played, your busiest nights and the hour you clip most. In December, the whole year.</p>
+      <div class="tabs" role="group" aria-label="Which recap to show"><button type="button" class="chip" aria-pressed="true" data-recap="recap">November</button><button type="button" class="chip" aria-pressed="false" data-recap="year">All of 2026</button></div>
+      <p>Share either one as a picture, square for a post or tall for a story.</p>
+    </div>
+    <figure class="win recap-win"><img src="media/recap.webp" data-end="0.91" width="1800" height="2518" loading="lazy" alt="Monthly Recap: 21 clips, 13 minutes of footage and 6 games in November, the clip of the month, a calendar of busy days, clips per game and a chart of the time of day."><img src="media/year.webp" width="1800" height="2518" loading="lazy" hidden alt="Year in Review: 85 clips, 52 minutes of footage and 75 days with clips in 2026, with clips by month and a square for every day."></figure>
+  </div>
+</section>
+
+<section class="her" id="megan">
+  <svg width="0" height="0" aria-hidden="true"><clipPath id="slit" clipPathUnits="objectBoundingBox"><path d="M.5 0C1.1667 .3 1.1667 .7 .5 1C-.1667 .7 -.1667 .3 .5 0Z"/></clipPath></svg>
+  <div class="wrap">
+    <div class="her-grid">
+      <div class="her-words">
+        <h2>Meet Megan.</h2>
+        <p class="lead">The eye opens onto a photo of her, and from then on there’s one softly behind every page. MEGAN takes its colour from whichever is showing. Pick one.</p>
+        <p class="her-says"><svg class="slit" viewBox="0 0 12 36" aria-hidden="true"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg><span>This one keeps MEGAN cherry.</span></p>
+      </div>
+      <div class="peeps" role="group" aria-label="Photos of Megan"><button type="button" aria-pressed="false" data-hue="251" data-says="This one turns MEGAN blue." aria-label="Photo of Megan looking over her shoulder at dusk. This one turns MEGAN blue." style="--z:1.11;--y:45;--face:48;--eye:45.5"><span style="clip-path:url(#slit)"><img src="media/megan/dusk.webp" width="544" height="600" loading="lazy" alt=""></span></button><button type="button" aria-pressed="true" data-hue="13" data-says="This one keeps MEGAN cherry." aria-label="Photo of Megan up close. This one keeps MEGAN cherry." style="--z:1.12;--y:45;--face:45.5;--eye:58.5"><span style="clip-path:url(#slit)"><img src="media/megan/close.webp" width="714" height="633" loading="lazy" alt=""></span></button><button type="button" aria-pressed="false" data-hue="356" data-says="This one turns MEGAN pink." aria-label="Photo of Megan in front of a metal wall. This one turns MEGAN pink." style="--z:1.14;--y:45.7;--face:49.7;--eye:55.3"><span style="clip-path:url(#slit)"><img src="media/megan/wall.webp" width="640" height="700" loading="lazy" alt=""></span></button></div>
+    </div>
+    <dl class="facts facts-3">
+      <div><dt>Always changing</dt><dd>One photo fades into the next every 10 to 15 seconds. Or keep the same one.</dd></div>
+      <div><dt>While you’re away</dt><dd>After a few minutes, her photos fill the screen, with the time. Never during a game.</dd></div>
+      <div><dt>Not your thing?</dt><dd>Use your own picture for the opening, or turn any of it off.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="yours" id="yours">
+  <div class="wrap">
+    <div class="split">
+      <h2>Make it yours.</h2>
+      <p class="lead">Six colour schemes or any colour you like, your own picture, even your own name for it. Try it: this page changes too.</p>
+    </div>
+    <div class="yours-row">
+      <div class="swatches" role="group" aria-label="Colour scheme"><button type="button" aria-pressed="true" data-scheme="cherry" data-h="14" data-k="1" style="--h:14;--k:1"><i></i>Cherry</button><button type="button" aria-pressed="false" data-scheme="rose" data-h="352" data-k="0.85" style="--h:352;--k:0.85"><i></i>Rose</button><button type="button" aria-pressed="false" data-scheme="violet" data-h="300" data-k="1" style="--h:300;--k:1"><i></i>Violet</button><button type="button" aria-pressed="false" data-scheme="ocean" data-h="255" data-k="1" style="--h:255;--k:1"><i></i>Ocean</button><button type="button" aria-pressed="false" data-scheme="ice" data-h="215" data-k="0.9" style="--h:215;--k:0.9"><i></i>Ice</button><button type="button" aria-pressed="false" data-scheme="mono" data-h="14" data-k="0" style="--h:14;--k:0"><i></i>Mono</button></div>
+      <label class="rename">Call it<input type="text" id="app-name" maxlength="24" value="MEGAN" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+    </div>
+    <figure class="win yours-win"><img src="media/theme-cherry.webp" width="1600" height="1000" loading="lazy" alt="MEGAN’s Overview page, with the latest clip playing large behind its title and recent clips below."><span class="win-name" data-name aria-hidden="true">MEGAN</span></figure>
+  </div>
+</section>
+
+<section class="more">
+  <div class="wrap">
+    <h2 class="mid">And the small things.</h2>
+    <dl class="facts facts-3">
+      <div><dt>Surprise me</dt><dd>Plays random clips one after another, each once before any comes round again.</dd></div>
+      <div><dt>Collections</dt><dd>Group clips for a montage, a friend or your best rounds. One clip can be in as many as you like.</dd></div>
+      <div><dt>Similar Clips</dt><dd>Choose one clip and see the others that look like it.</dd></div>
+      <div><dt>Storage Manager</dt><dd>See what takes the most room, make smaller copies and find clips that are damaged.</dd></div>
+      <div><dt>Timeline</dt><dd>Every clip you have, month by month, as far back as it goes.</dd></div>
+      <div><dt>Something for every month</dt><dd>Snow in December, blossom in March, bats in October. Turn it off if you’d rather.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="private" id="privacy">
+  <div class="wrap">
+    <div class="private-top">
+      <h2>Your clips stay on your PC.</h2>
+      <div class="sleepy" aria-hidden="true"><div class="lids"><div class="iris"></div><svg class="sleepy-slit" viewBox="0 0 12 36" preserveAspectRatio="none"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg></div><svg class="sleepy-lid" viewBox="0 0 580 460"><path d="M0 230C90 316 190 350 290 350S490 316 580 230"/></svg></div>
+    </div>
+    <dl class="facts facts-2">
+      <div><dt>Nothing is uploaded</dt><dd>Your clips, your library and your account live on your computer. A clip only goes online if you share it.</dd></div>
+      <div><dt>Nothing goes inside your games</dt><dd>MEGAN uses the picture Windows gives it, the way Xbox Game Bar does. It never injects anything into a game.</dd></div>
+      <div><dt>Your files stay as they are</dt><dd>It reads the clips you already have where they sit, and never moves or changes them. Anything you delete goes to the Recycle Bin.</dd></div>
+      <div><dt>When it does go online</dt><dd>To check for a new version, to fetch FFmpeg and the AI models once each, and to post a clip when you ask it to.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="get" id="get">
+  <div class="wrap">
+    <h2>Three steps and you’re in.</h2>
+    <ol class="steps">
+      <li><h3>Download it and open it</h3><p>It’s 27 MB. New versions will be here too.</p><a class="btn" href="https://megan-clips.pages.dev/download/MEGAN_1.3.2_x64-setup.exe"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg>Download for Windows</a></li>
+      <li><h3>Get past the blue box</h3><p>Windows doesn’t know MEGAN yet, so it may stop you. Choose <b>More info</b>, then <b>Run anyway</b>.</p><div class="bluebox" aria-hidden="true"><b>Windows protected your PC</b><span class="ringed">More info</span><span class="ringed bluebox-btn">Run anyway</span></div></li>
+      <li><h3>Point it at your clips</h3><p>Make an account, which stays on your PC. Pick the folders your clips are in, then turn on clipping and go and play.</p></li>
+    </ol>
+    <div class="asks">
+      <details><summary>What do I need?</summary><p>64-bit Windows 10 or 11, and a graphics card that can encode video, which nearly all of them can. MEGAN fetches FFmpeg, which it uses to read and save video, by itself (about 120 MB).</p></details>
+      <details><summary>Will it slow my game down?</summary><p>Your graphics card’s own video encoder does the recording. Sorting your library and making smaller copies wait until you’ve stopped playing.</p></details>
+      <details><summary>Does it work with clips I already have?</summary><p>Yes, whatever recorded them. Choose the folders they’re in and MEGAN reads them where they are.</p></details>
+      <details><summary>What if I forget my password?</summary><p>MEGAN gives you a recovery code when you make your account. Keep it somewhere safe, because it’s the only way back in. The password locks MEGAN’s window; it doesn’t encrypt your videos.</p></details>
+      <details><summary>Does it work without the AI?</summary><p>Yes. Clipping, browsing, trimming, collections and recaps all work without it, and you can sort clips by hand.</p></details>
+      <details><summary>The picture in my clips is black. Why?</summary><p>Some games hide their picture in full screen. Switch the game to borderless in its video settings and it should come right.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="end">
+  <div class="end-eye" aria-hidden="true"><div class="iris"></div><svg class="end-slit" viewBox="0 0 12 36" preserveAspectRatio="none"><path d="M6 0c4.6 6.4 6 12 6 18s-1.4 11.6-6 18C1.4 29.6 0 24 0 18S1.4 6.4 6 0Z"/></svg></div>
+  <div class="wrap end-words">
+    <h2>Go and do something worth clipping.</h2>
+    <a class="btn btn-big btn-light" href="https://megan-clips.pages.dev/download/MEGAN_1.3.2_x64-setup.exe" data-dilate><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg><span>Download <span data-name>MEGAN</span></span></a>
+    <p>Version 1.3.2, 27 MB, for Windows 10 and 11</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href="#top" aria-label="Back to the top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M3 32C12 15 22 9 32 9s20 6 29 23c-9 17-19 23-29 23S12 49 3 32Z" fill="#d61f4c"/><circle cx="32" cy="32" r="17" fill="#19070d"/><path class="mark-slit" d="M32 14c4.6 6.4 6 12 6 18s-1.4 11.6-6 18c-4.6-6.4-6-12-6-18s1.4-11.6 6-18Z" fill="#fbeff1"/></svg><span data-name>MEGAN</span></a>
+    <p>The games, players and clips on this page were made up for it. The app around them is real.</p>
+    <p>Valorant, Minecraft, Roblox, Counter-Strike, Fortnite, Grand Theft Auto, Discord and Windows belong to their owners, who have nothing to do with MEGAN.</p>
+  </div>
+</footer>
+</body>
+</html>
