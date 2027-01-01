@@ -30,6 +30,7 @@ const exeName = (path: string) => path.split("\\").at(-1)!.replace(/\.exe$/i, ""
 /** The four hotkeys MEGAN starts with. Alt+F10 is skipped because NVIDIA's overlay uses it. */
 const DEFAULT_BINDS: Bind[] = [{ keys: "Alt+F8", seconds: 15 }, { keys: "Alt+F9", seconds: 30 }, { keys: "Alt+F11", seconds: 60 }, { keys: "Alt+F12", seconds: 120 }];
 const DEFAULT_RECORD_KEYS = "Alt+F7";
+const MAX_BINDS = 4;
 
 export const clippedName = (s: ClipStatus | null) => (s?.name && !s.exe ? "your screen" : s?.name ?? "it");
 export const longest = (c: ClipSettings) => Math.max(...c.binds.map((b) => b.seconds), c.voice ? VOICE_SECONDS : 0);
@@ -333,6 +334,7 @@ function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: 
   const [hint, setHint] = useState<string | null>(null);
   const bind = clip.binds[i];
   const taken = useMemo(() => jobs(clip, i), [clip, i]);
+  const only = clip.binds.length === 1, remove = `Remove ${only ? "the keys for " : ""}hotkey ${i + 1}`;
   const change = (p: Partial<Bind>) => void save({ binds: clip.binds.map((b, j) => (j === i ? { ...b, ...p } : b)) });
   return (
     <li className="py-3.5 first:pt-0">
@@ -341,7 +343,10 @@ function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: 
         <KeyButton value={bind.keys} taken={taken} onPick={(keys) => change({ keys })} onHint={setHint} />
         <span className="text-muted">saves the last</span>
         <LengthInput label={`Length for hotkey ${i + 1}`} value={bind.seconds} onChange={(seconds) => change({ seconds })} onHint={setHint} />
-        {bind.keys && <button className="btn btn-ghost btn-icon ml-auto" aria-label={`Remove the keys for hotkey ${i + 1}`} title="Remove these keys" onClick={() => change({ keys: "" })}><X size={15} /></button>}
+        {(bind.keys || !only) && (
+          <button className="btn btn-ghost btn-icon ml-auto" aria-label={remove} title={only ? "Remove these keys" : "Remove this hotkey"}
+            onClick={() => (only ? change({ keys: "" }) : void save({ binds: clip.binds.filter((_, j) => j !== i) }))}><X size={15} /></button>
+        )}
       </div>
       {(hint || trouble || !bind.keys) && <p className={`mt-1.5 pl-10 ${trouble && !hint ? "text-warn" : "text-muted"}`}>{hint ?? trouble ?? "No keys, so this length can only be saved from the Recorder page or the icon by the clock."}</p>}
     </li>
@@ -351,13 +356,16 @@ function KeyRow({ clip, i, trouble }: { clip: ClipSettings; i: number; trouble: 
 export function ClipKeys() {
   const clip = useStore((s) => s.info?.settings.clip), status = useStore((s) => s.clipping);
   if (!clip) return <Empty title="Clipping isn't available" />;
+  // A new one starts at the first of the usual lengths you don't have.
+  const add = () => void save({ binds: [...clip.binds, { keys: "", seconds: (DEFAULT_BINDS.find((d) => !clip.binds.some((b) => b.seconds === d.seconds)) ?? DEFAULT_BINDS[1]!).seconds }] });
   const usual = JSON.stringify(clip.binds) === JSON.stringify(DEFAULT_BINDS) && clip.recordKeys === DEFAULT_RECORD_KEYS;
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <PageHead title="Hotkeys" sub="Four hotkeys, each saving a different length, and one for recording" />
+      <PageHead title="Hotkeys" sub="Up to four hotkeys, each saving a different length, and one for recording" />
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Your hotkeys">
-          <ul className="divide-y divide-line">{clip.binds.map((_, i) => <KeyRow key={i} clip={clip} i={i} trouble={status?.hotkeyTrouble?.[i] ?? null} />)}</ul>
+          <ul className="divide-y divide-line">{clip.binds.map((_, i) => <KeyRow key={`${clip.binds.length}-${i}`} clip={clip} i={i} trouble={status?.hotkeyTrouble?.[i] ?? null} />)}</ul>
+          {clip.binds.length < MAX_BINDS && <button className="btn mt-1" onClick={add}><Plus size={15} />Add a hotkey</button>}
           <p className="mt-4 text-muted">Type any length from {length(MIN_SECONDS)} to {length(MAX_SECONDS)}, like 45, 1:30 or 2m. The hotkeys work while you're in a game, even if you're holding Shift or Ctrl. {!clip.on && "They start working once clipping is on."}</p>
         </Group>
         <Group title="Recording">
@@ -365,7 +373,7 @@ export function ClipKeys() {
           <p className="mt-4 text-muted">A recording keeps everything from when you start it until you stop it, however long, and is saved with your clips. It also stops and saves by itself when the game closes or your disk is nearly full.</p>
         </Group>
         <Group title="Memory">
-          <p className="text-muted">All four come from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. It waits on disk in <Name />'s cache rather than in memory, taking up to {bytes(kept(clip, status))} while you play. A shorter longest length takes less.</p>
+          <p className="text-muted">Every length comes from one recording, so <Name /> only keeps the longest, {length(longest(clip))}. It waits on disk in <Name />'s cache rather than in memory, taking up to {bytes(kept(clip, status))} while you play. A shorter longest length takes less.</p>
           {!usual && <button className="btn mt-4" onClick={() => void save({ binds: DEFAULT_BINDS, recordKeys: DEFAULT_RECORD_KEYS })}><RotateCcw size={15} />Go back to the usual hotkeys</button>}
         </Group>
       </div>

@@ -21,7 +21,8 @@ fn settings_are_kept_sensible() {
     let s = ClipSettings { binds, fps: 77, quality: 0, compress: 99, ..Default::default() }.sanitise();
     assert_eq!((s.fps, s.quality, s.compress, s.longest()), (60, 4, 30, 600));
     let got: Vec<(&str, u32)> = s.binds.iter().map(|b| (b.keys.as_str(), b.seconds)).collect();
-    assert_eq!(got, [("Alt+F9", 600), ("", 5), ("", 137), ("Alt+F12", 120)]); // any length; the missing fourth is filled in
+    assert_eq!(got, [("Alt+F9", 600), ("", 5), ("", 137)]); // any length, and one you removed stays gone
+    assert_eq!(ClipSettings { binds: vec![], ..Default::default() }.sanitise().binds, default_binds());
     assert_eq!(ClipSettings { compress: 0, ..Default::default() }.sanitise().compress, 0); // off stays off
 }
 
@@ -45,6 +46,58 @@ fn the_recording_hotkey_has_its_own_keys() {
     assert_eq!((clash.record_keys.as_str(), clash.binds[1].keys.as_str()), ("", "Alt+F9"));
     assert_eq!(ClipSettings { record_keys: "banana".into(), ..Default::default() }.sanitise().record_keys, "");
     assert_eq!(ClipSettings { record_keys: "Ctrl+Shift+KeyR".into(), ..Default::default() }.sanitise().record_keys, "Ctrl+Shift+KeyR");
+}
+
+#[test]
+fn notices_when_pictures_stop_coming() {
+    let (mut w, tick) = (Watch::default(), Duration::from_millis(1500));
+    assert!((0..40).all(|n| !w.stuck(Some(n), tick)), "pictures are coming");
+    assert!(!w.stuck(Some(39), Duration::from_secs(3600)), "the PC was asleep, which isn't the recorder's fault");
+    let looks = (1..).find(|_| w.stuck(Some(39), tick)).unwrap();
+    assert!((8..=10).contains(&looks), "{looks}");
+    assert!(!w.stuck(Some(40), tick), "one came after all");
+    let mut none = Watch::default();
+    assert!((0..20).any(|_| none.stuck(None, tick)), "it never began");
+}
+
+/// A graphics card that stops answering leaves its thread stuck for good. MEGAN carries on without it, and the files go.
+#[test]
+fn a_stuck_recorder_is_left_behind() {
+    let dir = std::env::temp_dir().join(format!("megan-stuck-{}", std::process::id()));
+    let files = || std::fs::read_dir(&dir).unwrap().count();
+    let make = |held: bool| {
+        let mut b = Buffer::new(0, 60, 10).on_disk(&dir);
+        b.push_frame(buffer::Frame { n: 0, key: true, data: vec![0; 64].into() });
+        b.push_sound(0, 0, vec![0; 960]);
+        if held {
+            b.hold(0);
+        }
+        let buffer = Arc::new(Mutex::new(b));
+        let (free, stuck) = std::sync::mpsc::channel::<()>();
+        let keeps = buffer.clone();
+        let thread = std::thread::spawn(move || {
+            let _ = stuck.recv();
+            drop(keeps);
+        });
+        let params = Params { source: video::Source::Screen(0), fps: 60, height: 0, aspect: Aspect::Game, quality: 1 };
+        let plan = Plan { params, sound: None, mic: None, name: "Screen".into(), exe: None };
+        (Session { plan, buffer, output: Default::default(), stop: Default::default(), ended: Default::default(), trouble: Default::default(), threads: vec![thread] }, free)
+    };
+    let (session, free) = make(false);
+    assert_eq!(files(), 2);
+    let asked = Instant::now();
+    session.finish(Duration::from_millis(50));
+    assert!(asked.elapsed() < Duration::from_secs(2));
+    assert_eq!(files(), 0, "what it recorded is gone, though its thread isn't");
+    drop(free);
+
+    // What a recording still needs is kept for it.
+    let (session, free) = make(true);
+    session.finish(Duration::from_millis(50));
+    assert_eq!(files(), 2);
+    drop(free);
+    std::thread::sleep(Duration::from_millis(200));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -114,7 +167,7 @@ fn real_window() {
     let out = std::env::var("MEGAN_OUT").unwrap();
     clip.save(&tools, &std::env::temp_dir().join("megan-real-window"), Path::new(&out), "Test", true, chrono::Utc::now()).unwrap();
     println!("saved {:.2} s in {:?}", clip.seconds(), t.elapsed());
-    s.finish();
+    s.finish(WIND_DOWN);
 }
 
 /// Records the main screen with only 5 seconds kept for clips, starts a recording 2 seconds in and stops it 12 seconds
@@ -147,7 +200,7 @@ fn real_screen_recording() {
         b.release(from);
         clip
     };
-    s.finish();
+    s.finish(WIND_DOWN);
     println!("recorded {:.2} s", clip.seconds());
     assert!((11.5..12.5).contains(&clip.seconds()), "{}", clip.seconds());
     let tools = crate::media::find_tools(None).unwrap();

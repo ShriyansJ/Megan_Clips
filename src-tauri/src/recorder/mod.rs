@@ -10,6 +10,7 @@ mod save;
 mod video;
 mod voice;
 
+use crate::presence::Subject;
 use crate::state::{lock, Core};
 use anyhow::{anyhow, Result};
 use buffer::Buffer;
@@ -76,6 +77,7 @@ impl Bind {
     }
 }
 
+/// The most hotkeys there can be.
 pub const BINDS: usize = 4;
 /// Any length in between can be typed in.
 pub const MIN_SECONDS: u32 = 5;
@@ -91,7 +93,7 @@ pub struct ClipSettings {
     pub app_title: Option<String>,
     /// Windows' name for the screen; empty means the main one.
     pub screen: Option<String>,
-    /// Always four. The longest decides how much is kept in memory.
+    /// One to four. The longest decides how much is kept.
     pub binds: Vec<Bind>,
     /// Starts and stops a recording. Empty when it has no keys.
     pub record_keys: String,
@@ -174,12 +176,14 @@ impl ClipSettings {
     }
 
     pub fn sanitise(mut self) -> Self {
-        let defaults = default_binds();
         self.binds.truncate(BINDS);
-        self.binds.extend(defaults[self.binds.len()..].iter().cloned());
+        if self.binds.is_empty() {
+            self.binds = default_binds();
+        }
         let (old_keys, old_seconds) = (self.old_hotkey.take(), self.old_seconds.take());
         if old_keys.is_some() || old_seconds.is_some() {
             // The single hotkey you had becomes the second of the four, the one it already matched.
+            self.binds = default_binds();
             self.binds[1] = Bind::new(old_keys.as_deref().unwrap_or("Alt+F9"), old_seconds.unwrap_or(30));
         }
         let mut seen = std::collections::HashSet::new();
@@ -305,11 +309,47 @@ impl Session {
         Self { plan, buffer, output, stop, ended, trouble, threads }
     }
 
-    fn finish(self) {
+    /// Waits for it to wind down, but not for ever: a graphics card that stopped answering never lets its thread go.
+    fn finish(self, patience: Duration) {
         self.stop.store(true, Ordering::Relaxed);
+        let asked = Instant::now();
         for t in self.threads {
-            let _ = t.join();
+            while !t.is_finished() && asked.elapsed() < patience {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if t.is_finished() {
+                let _ = t.join();
+            } else {
+                tracing::warn!("part of the recorder didn't stop, so it's left behind");
+                lock(&self.buffer).abandon();
+            }
         }
+    }
+}
+
+/// How long a session is given to stop.
+const WIND_DOWN: Duration = Duration::from_secs(5);
+/// No new picture for this long means the recorder is stuck. It repeats the last one when nothing moves, and gives up by
+/// itself after eight seconds without a first one.
+const STUCK: Duration = Duration::from_secs(15);
+
+/// Notices when pictures stop coming, which can happen when the PC sleeps: the graphics card never answers, while the
+/// sound carries on and piles up.
+#[derive(Default)]
+struct Watch {
+    frame: Option<i64>,
+    quiet: Duration,
+}
+
+impl Watch {
+    /// `since` is the time since it last looked. Only a little of it counts, as the PC may have been asleep in between.
+    fn stuck(&mut self, frame: Option<i64>, since: Duration) -> bool {
+        if frame == self.frame {
+            self.quiet += since.min(Duration::from_secs(2));
+        } else {
+            *self = Self { frame, quiet: Duration::ZERO };
+        }
+        self.quiet > STUCK
     }
 }
 
@@ -371,6 +411,7 @@ pub fn start(core: &Arc<Core>) {
 fn supervise(core: &Arc<Core>) {
     let r = &core.recorder;
     let (mut problem, mut retry) = (None::<String>, Instant::now());
+    let (mut watch, mut looked, mut stuck_before) = (Watch::default(), Instant::now(), 0u32);
     while !r.quit.load(Ordering::Relaxed) {
         let s = core.settings().clip;
         let current = lock(&r.session).as_ref().map(|x| x.plan.clone());
@@ -381,7 +422,13 @@ fn supervise(core: &Arc<Core>) {
         let mut slot = lock(&r.session);
         let ended = slot.as_ref().and_then(|x| lock(&x.ended).take());
         let replaced = !matches!((&want, &current), (Want::Record(a), Some(b)) if a == b);
-        let old = if ended.is_some() || replaced { slot.take() } else { None };
+        let since = std::mem::replace(&mut looked, Instant::now()).elapsed();
+        let frame = slot.as_ref().and_then(|x| lock(&x.buffer).last_frame());
+        let stuck = slot.is_some() && watch.stuck(frame, since) && ended.is_none();
+        let old = if ended.is_some() || replaced || stuck { slot.take() } else { None };
+        if old.is_some() || slot.is_none() {
+            watch = Watch::default();
+        }
         drop(slot);
         let mut last = lock(&r.last);
         if !s.on || last.as_ref().is_some_and(|(at, _)| at.elapsed() > LINGER) {
@@ -397,14 +444,25 @@ fn supervise(core: &Arc<Core>) {
                 let why = match (&ended, &want) {
                     (Some(Ok(End::Closed)), _) => format!("{} closed", old.plan.name),
                     (Some(Err(_)), _) => "The recorder stopped".into(),
+                    _ if stuck => "The recorder stopped".into(),
                     (None, Want::Off) => "Clipping was turned off".into(),
                     _ => "What's being recorded changed".into(),
                 };
                 stop_recording(core, Some(why));
             }
-            old.finish();
+            old.finish(WIND_DOWN);
         } else {
             drop(last);
+        }
+        if stuck {
+            // Longer each time in a row, as each one leaves a stuck thread behind.
+            let wait = Duration::from_secs(1 << (2 * stuck_before).min(8));
+            stuck_before += 1;
+            tracing::warn!("no picture for {} s, so clipping starts again in {} s", STUCK.as_secs(), wait.as_secs());
+            problem = Some("Your graphics card stopped sending pictures, so clipping is starting again.".into());
+            retry = Instant::now() + wait;
+        } else if watch.frame.is_some() && watch.quiet.is_zero() {
+            stuck_before = 0;
         }
         match ended {
             Some(Ok(how)) => tracing::info!("clipping ended: {how:?}"),
@@ -417,12 +475,13 @@ fn supervise(core: &Arc<Core>) {
         }
 
         let mut status = Status { hotkey_trouble: lock(&r.hotkey_trouble).clone(), ..Default::default() };
-        let mut stop_why = None;
+        let (mut stop_why, mut subject) = (None, None);
         match want {
             Want::Off => (status.state, problem) = ("off", None),
             Want::Waiting(name) => (status.state, status.name, problem) = ("waiting", name, None),
             Want::Record(p) => {
                 (status.name, status.exe) = (Some(p.name.clone()), p.exe.clone());
+                subject = Some(subject_of(core, &s, &p));
                 let mut slot = lock(&r.session);
                 if slot.is_none() && Instant::now() >= retry {
                     *slot = Some(Session::start(p, s.longest(), &recording_dir(core)));
@@ -454,7 +513,7 @@ fn supervise(core: &Arc<Core>) {
         }
         status.recording_since = lock(&r.recording).as_ref().map(|x| x.began.timestamp_millis());
         status.voice = voice::keep(core, &s, status.state == "clipping");
-        crate::presence::follow(core, &status);
+        crate::presence::follow(core, &status, subject);
         let wait = Duration::from_millis(if status.state == "starting" { 250 } else { 1500 });
         let before = std::mem::replace(&mut *lock(&r.status), status.clone());
         if before != status {
@@ -471,9 +530,24 @@ fn supervise(core: &Arc<Core>) {
     }
     let last = lock(&r.session).take();
     if let Some(s) = last {
-        s.finish();
+        s.finish(WIND_DOWN);
     }
     voice::shut_down(core);
+}
+
+/// What's being clipped, for your Discord profile. On a whole screen, that's whatever is in front on it.
+fn subject_of(core: &Core, s: &ClipSettings, plan: &Plan) -> Subject {
+    let of = |title: &str, exe: &str, game: bool, chosen: bool| {
+        let name = if game { title.to_owned() } else { apps::program_name(exe) };
+        Subject::Program { name, exe: exe.to_owned(), game, chosen }
+    };
+    match (plan.params.source, &plan.exe) {
+        (video::Source::Window(_), Some(exe)) => of(&plan.name, exe, s.mode == Mode::Game || apps::known_game(exe, &s.always, &s.never), true),
+        (video::Source::Screen(screen), _) if core.settings().discord_presence => {
+            apps::on_screen(screen, &s.always, &s.never).map_or(Subject::Screen, |a| of(&a.title, &a.exe, a.game, false))
+        }
+        _ => Subject::Screen,
+    }
 }
 
 fn sentence(text: &str) -> String {
@@ -719,7 +793,7 @@ pub fn apply_hotkey(core: &Arc<Core>) {
     let keys = core.app.global_shortcut();
     let _ = keys.unregister_all();
     let s = core.settings().clip;
-    // The four clip hotkeys, then the one for recording: what each does, and its keys.
+    // The clip hotkeys, then the one for recording: what each does, and its keys.
     let actions: Vec<(Option<u32>, &str)> = s.binds.iter().map(|b| (Some(b.seconds), b.keys.as_str())).chain([(None, s.record_keys.as_str())]).collect();
     let mut trouble = vec![None; actions.len()];
     if s.on {

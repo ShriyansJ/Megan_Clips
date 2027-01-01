@@ -226,6 +226,16 @@ impl Buffer {
         }
     }
 
+    /// Lets go of everything, and of its files, unless a recording still needs it. For a buffer nothing will use again,
+    /// while a thread that's stuck may hold on to it for good.
+    pub fn abandon(&mut self) {
+        if self.holds.is_empty() {
+            self.frames.clear();
+            self.tracks = Default::default();
+            self.spill = Spill::new("h264");
+        }
+    }
+
     /// Keeps the recording in files in `dir` rather than in memory. If they can't be written it stays in memory.
     pub fn on_disk(mut self, dir: &Path) -> Self {
         match std::fs::create_dir_all(dir) {

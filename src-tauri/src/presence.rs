@@ -14,14 +14,38 @@ use std::time::{Duration, Instant};
 
 /// MEGAN's application on Discord's developer site. Discord names the activity after it: "Playing MEGAN".
 const APP_ID: &str = "1582371815353876664";
-/// Discord keeps its own copy of a picture for as long as its address stays the same, so the address carries the
-/// version: a new picture shows on profiles from the release that brings it.
-const PICTURE: &str = concat!("https://raw.githubusercontent.com/ShriyansJ/Megan_Clips/main/assets/discord.jpg?v=", env!("CARGO_PKG_VERSION"));
-const GET_MEGAN: &str = "https://github.com/ShriyansJ/Megan_Clips/releases/latest";
+/// The application's icon (`assets/discord.jpg`), from Discord's own servers, so it's there whether or not the GitHub
+/// repository is public. The address ends in the icon's hash: after changing the icon on the developer site, put the new
+/// one here, from https://discord.com/api/v10/applications/1582371815353876664/rpc.
+const PICTURE: &str = "https://cdn.discordapp.com/app-icons/1582371815353876664/d1d9b874c318db8e95dfd8834db139da.png?size=512";
+const GET_MEGAN: &str = "https://megan-clips.pages.dev";
 /// How long to wait before trying Discord again, when it isn't open or something went wrong.
 const RETRY: Duration = Duration::from_secs(15);
 /// Sent again now and then, so it comes back by itself after Discord restarts.
 const REFRESH: Duration = Duration::from_secs(60);
+/// Discord turns down more than five changes in 20 seconds, which switching between windows could reach.
+const GAP: Duration = Duration::from_secs(5);
+/// Going back to a game within this long carries on its time and its count of clips.
+const AWAY: Duration = Duration::from_secs(5 * 60);
+
+/// What's being clipped.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Subject {
+    Screen,
+    /// `name` is a game's window title, or what any other program calls itself. `chosen` is whether you picked this
+    /// window to be clipped, rather than it being in front on a screen that is.
+    Program { name: String, exe: String, game: bool, chosen: bool },
+}
+
+impl Subject {
+    /// What the time and the count of clips belong to: each game has its own, and everything else on a screen shares one.
+    fn key(&self) -> &str {
+        match self {
+            Subject::Program { exe, game, chosen, .. } if *game || *chosen => exe,
+            _ => "",
+        }
+    }
+}
 
 /// What your profile shows.
 #[derive(Clone, PartialEq, Debug)]
@@ -48,18 +72,35 @@ pub enum PresenceState {
     Problem { message: String },
 }
 
-#[derive(Default)]
 struct Session {
-    /// What's being clipped, so a new game starts a new count.
-    name: Option<String>,
+    /// See `Subject::key`.
+    key: String,
     since: i64,
     clips: u32,
+    seen: Instant,
+}
+
+/// The sessions you may still go back to, the current one last.
+#[derive(Default)]
+struct Sessions(Vec<Session>);
+
+impl Sessions {
+    fn now(&mut self, key: &str, at: Instant) -> &Session {
+        self.0.retain(|s| at.duration_since(s.seen) < AWAY);
+        let mut s = match self.0.iter().position(|s| s.key == key) {
+            Some(i) => self.0.remove(i),
+            None => Session { key: key.to_owned(), since: chrono::Utc::now().timestamp(), clips: 0, seen: at },
+        };
+        s.seen = at;
+        self.0.push(s);
+        &self.0[self.0.len() - 1]
+    }
 }
 
 #[derive(Default)]
 pub struct Presence {
     want: Mutex<Option<Activity>>,
-    session: Mutex<Session>,
+    sessions: Mutex<Sessions>,
     state: Mutex<PresenceState>,
     wake: (Mutex<bool>, Condvar),
 }
@@ -70,19 +111,13 @@ pub fn start(core: &Arc<Core>) {
 }
 
 /// Called by the recorder each time it looks around, with what it's doing.
-pub fn follow(core: &Core, status: &Status) {
+pub fn follow(core: &Core, status: &Status, subject: Option<Subject>) {
     let p = &core.presence;
-    let want = {
-        let mut s = lock(&p.session);
-        let clipping = matches!(status.state, "clipping" | "starting" | "problem");
-        let name = status.name.clone().filter(|_| clipping);
-        if name != s.name {
-            *s = Session { name, since: chrono::Utc::now().timestamp(), clips: 0 };
-        }
-        s.name.as_ref().filter(|_| status.state == "clipping").map(|name| {
-            activity(name, status.exe.as_deref(), status.recording_since.map(|ms| ms / 1000), s.since, s.clips)
-        })
-    };
+    let want = subject.and_then(|subject| {
+        let mut sessions = lock(&p.sessions);
+        let s = sessions.now(subject.key(), Instant::now());
+        (status.state == "clipping").then(|| activity(&subject, core.settings().discord_apps, status.recording_since.map(|ms| ms / 1000), s.since, s.clips))
+    });
     let mut current = lock(&p.want);
     if *current != want {
         *current = want;
@@ -93,7 +128,9 @@ pub fn follow(core: &Core, status: &Status) {
 
 /// A clip was saved from what's being clipped now.
 pub fn clip_saved(core: &Core) {
-    lock(&core.presence.session).clips += 1;
+    if let Some(s) = lock(&core.presence.sessions).0.last_mut() {
+        s.clips += 1;
+    }
     crate::recorder::wake(core); // so the recorder passes the new count on
 }
 
@@ -107,16 +144,17 @@ pub fn wake(core: &Core) {
     core.presence.wake.1.notify_all();
 }
 
-/// What your profile says about what's being clipped. Only games and the screen are named: an app might be a browser
-/// or a chat, whose window title is nobody else's business.
-pub(crate) fn activity(name: &str, exe: Option<&str>, recording_since: Option<i64>, since: i64, clips: u32) -> Activity {
-    let what = match exe {
-        None => "the screen".to_owned(),
-        Some(exe) if private(exe) => "an app".to_owned(),
-        Some(_) => {
+/// What your profile says about what's being clipped. Games are always named. Other programs are when `apps` is on, or
+/// when you picked one to clip that isn't a browser, a chat or the like; and only ever by name, as their window's title
+/// is nobody else's business.
+pub(crate) fn activity(subject: &Subject, apps: bool, recording_since: Option<i64>, since: i64, clips: u32) -> Activity {
+    let what = match subject {
+        Subject::Program { name, exe, game, chosen } if *game || apps || (*chosen && !private(exe)) => {
             let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
-            if name.chars().count() < 2 { "a game".to_owned() } else { name }
+            if name.chars().count() >= 2 { name } else if *game { "a game".to_owned() } else { "an app".to_owned() }
         }
+        Subject::Program { chosen: true, .. } => "an app".to_owned(),
+        _ => "the screen".to_owned(),
     };
     let details = format!("{} {what}", if recording_since.is_some() { "Recording" } else { "Clipping" });
     let state = match clips {
@@ -145,6 +183,7 @@ fn run(core: &Arc<Core>) {
     loop {
         let on = core.settings().discord_presence;
         let want = lock(&p.want).clone().filter(|_| on);
+        let mut wait = RETRY;
         let state = match &want {
             None => {
                 pipe = None; // closing the pipe takes it off your profile
@@ -153,6 +192,10 @@ fn run(core: &Arc<Core>) {
             }
             Some(a) if pipe.is_some() && shown.as_ref() == Some(a) && sent.elapsed() < REFRESH => state(core),
             Some(_) if pipe.is_none() && Instant::now() < retry => state(core),
+            Some(_) if shown.is_some() && sent.elapsed() < GAP => {
+                wait = GAP.saturating_sub(sent.elapsed()); // then whatever it is by then
+                state(core)
+            }
             Some(a) => {
                 let result = match pipe.as_mut() {
                     Some(f) => set_activity(f, a),
@@ -179,7 +222,7 @@ fn run(core: &Arc<Core>) {
             core.app_changed();
         }
         let guard = lock(&p.wake.0);
-        let (mut woken, _) = p.wake.1.wait_timeout_while(guard, RETRY, |w| !*w).unwrap_or_else(|e| e.into_inner());
+        let (mut woken, _) = p.wake.1.wait_timeout_while(guard, wait, |w| !*w).unwrap_or_else(|e| e.into_inner());
         *woken = false;
     }
 }
@@ -317,6 +360,9 @@ mod tests {
         }
         Fake { from: Cursor::new(from), to: Vec::new() }
     }
+    fn program(name: &str, exe: &str, game: bool, chosen: bool) -> Subject {
+        Subject::Program { name: name.into(), exe: exe.into(), game, chosen }
+    }
     fn sent(f: &Fake) -> Vec<(u32, Value)> {
         let mut c = Cursor::new(f.to.clone());
         std::iter::from_fn(|| receive(&mut c).ok()).collect()
@@ -343,7 +389,7 @@ mod tests {
 
     #[test]
     fn the_activity_is_set_once_discord_answers_it() {
-        let a = activity("VALORANT", Some("VALORANT-Win64-Shipping.exe"), None, 1_700_000_000, 2);
+        let a = activity(&program("VALORANT", "VALORANT-Win64-Shipping.exe", true, true), false, None, 1_700_000_000, 2);
         // The answer has the nonce MEGAN sent, which the fake can't know, so it's checked by reading what was sent.
         let mut f = fake(&[(FRAME, json!({ "evt": null, "nonce": "other" }))]);
         assert!(set_activity(&mut f, &a).is_err()); // no answer with the right nonce
@@ -354,26 +400,52 @@ mod tests {
         assert_eq!(body["args"]["activity"]["state"], "2 clips saved");
         assert_eq!(body["args"]["activity"]["timestamps"]["start"], 1_700_000_000);
         assert_eq!(body["args"]["pid"], std::process::id());
-        assert_eq!(body["args"]["activity"]["assets"]["large_image"], format!("https://raw.githubusercontent.com/ShriyansJ/Megan_Clips/main/assets/discord.jpg?v={}", env!("CARGO_PKG_VERSION")));
+        assert_eq!(body["args"]["activity"]["assets"]["large_image"], PICTURE);
+        assert!(PICTURE.contains(APP_ID));
 
         let mut f = fake(&[(FRAME, json!({ "evt": "ERROR", "data": { "code": 4002, "message": "child \"activity\" fails" } }))]);
         assert_eq!(set_activity(&mut f, &a).unwrap_err().to_string(), "child \"activity\" fails");
     }
 
     #[test]
-    fn the_profile_says_what_is_clipped_without_naming_private_apps() {
+    fn the_profile_says_what_is_clipped() {
         let at = 1_700_000_000;
-        assert_eq!(activity("VALORANT  ", Some("VALORANT-Win64-Shipping.exe"), None, at, 0), Activity { details: "Clipping VALORANT".into(), state: "Ready to clip".into(), since: at });
-        assert_eq!(activity("Counter-Strike 2", Some("cs2.exe"), None, at, 1).state, "1 clip saved");
+        let valorant = program("VALORANT  ", "VALORANT-Win64-Shipping.exe", true, true);
+        assert_eq!(activity(&valorant, false, None, at, 0), Activity { details: "Clipping VALORANT".into(), state: "Ready to clip".into(), since: at });
+        // A game in front on a clipped screen is named too, without asking for apps to be.
+        let cs = program("Counter-Strike 2", "cs2.exe", true, false);
+        assert_eq!(activity(&cs, false, None, at, 1), Activity { details: "Clipping Counter-Strike 2".into(), state: "1 clip saved".into(), since: at });
         // A recording counts from when it began.
-        let r = activity("Counter-Strike 2", Some("cs2.exe"), Some(at + 600), at, 0);
+        let r = activity(&cs, false, Some(at + 600), at, 0);
         assert_eq!((r.details.as_str(), r.state.as_str(), r.since), ("Recording Counter-Strike 2", "Saving the whole match", at + 600));
-        assert_eq!(activity("Screen", None, None, at, 3).details, "Clipping the screen");
-        // A browser's title is the page you're on.
-        assert_eq!(activity("Bank statement - Google Chrome", Some("chrome.exe"), None, at, 0).details, "Clipping an app");
-        assert_eq!(activity("#general - Discord", Some(r"C:\x\Discord.exe"), None, at, 0).details, "Clipping an app");
-        assert_eq!(activity("x", Some("game.exe"), None, at, 0).details, "Clipping a game");
-        assert!(activity(&"long ".repeat(60), Some("game.exe"), None, at, 0).details.chars().count() <= 128);
+        assert_eq!(activity(&Subject::Screen, true, None, at, 3).details, "Clipping the screen");
+        assert_eq!(activity(&program("x", "game.exe", true, true), false, None, at, 0).details, "Clipping a game");
+        assert!(activity(&program(&"long ".repeat(60), "game.exe", true, true), false, None, at, 0).details.chars().count() <= 128);
+    }
+
+    #[test]
+    fn apps_are_only_named_when_you_ask() {
+        let says = |s: &Subject, apps: bool| activity(s, apps, None, 0, 0).details;
+        let t3 = program("T3 Code", r"C:\x\T3 Code.exe", false, false);
+        assert_eq!((says(&t3, false), says(&t3, true)), ("Clipping the screen".into(), "Clipping T3 Code".into()));
+        // One you picked yourself, and a private one you picked.
+        assert_eq!(says(&program("Paint", r"C:\x\mspaint.exe", false, true), false), "Clipping Paint");
+        let discord = program("Discord", r"C:\x\Discord.exe", false, true);
+        assert_eq!((says(&discord, false), says(&discord, true)), ("Clipping an app".into(), "Clipping Discord".into()));
+    }
+
+    #[test]
+    fn a_game_keeps_its_count_while_you_look_away() {
+        let (mut s, start) = (Sessions::default(), Instant::now());
+        s.now("game.exe", start);
+        s.0.last_mut().unwrap().clips = 2;
+        assert_eq!(s.now("", start + Duration::from_secs(10)).clips, 0);
+        assert_eq!(s.now("game.exe", start + Duration::from_secs(20)).clips, 2);
+        s.now("", start + Duration::from_secs(30));
+        assert_eq!(s.now("game.exe", start + Duration::from_secs(30) + AWAY).clips, 0); // gone too long: a new session
+        // Every app on a screen shares one, and each game has its own.
+        assert_eq!(program("Firefox", "firefox.exe", false, false).key(), Subject::Screen.key());
+        assert_eq!(program("VALORANT", "v.exe", true, false).key(), "v.exe");
     }
 
     /// Needs Discord open on this PC. With MEGAN_DISCORD_ID set to a real application's ID, it shows on your profile
@@ -384,7 +456,7 @@ mod tests {
         let id = std::env::var("MEGAN_DISCORD_ID").unwrap_or_else(|_| "1".into());
         match connect_as(&id) {
             Ok(mut pipe) => {
-                let a = activity("VALORANT", Some("VALORANT-Win64-Shipping.exe"), None, chrono::Utc::now().timestamp(), 2);
+                let a = activity(&program("VALORANT", "VALORANT-Win64-Shipping.exe", true, true), false, None, chrono::Utc::now().timestamp(), 2);
                 set_activity(&mut pipe, &a).unwrap();
                 println!("shown: {} / {}", a.details, a.state);
                 std::thread::sleep(Duration::from_secs(20));

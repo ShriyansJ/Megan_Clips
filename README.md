@@ -4,7 +4,7 @@
 
 A private Windows library for your gaming clips. MEGAN indexes the folders you choose, works out which game each clip is
 from with an AI model that runs on your own PC, and lets you browse, search and organise the result. It can also record
-them: press one of four hotkeys while you play to save the last 15 seconds, 30 seconds, 1 minute or 2 minutes.
+them: press a hotkey while you play to save the last 15 seconds, 30 seconds, 1 minute or 2 minutes.
 
 **[See the website](https://megan-clips.pages.dev)**
 
@@ -14,7 +14,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.3.2_x64-setup.exe` from [the website](https://megan-clips.pages.dev)
+1. **Install it.** Download `MEGAN_1.3.3_x64-setup.exe` from [the website](https://megan-clips.pages.dev)
    or [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest) and run it.
    If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
@@ -64,8 +64,9 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    that channel in **Send to**, add a message if you like, and MEGAN posts the clip there itself. The webhook link
    stays in MEGAN's database on your PC and is only ever sent to Discord.
    **Show it on your Discord profile.** Turn on **Settings → General → Show on my Discord profile**, and while MEGAN
-   clips a game your profile shows which game, how long you've played and how many clips you've saved. MEGAN tells the
-   Discord app on your PC through its local pipe; it never names apps such as your browser, and it goes from your
+   clips your profile shows which game you're playing, how long for and how many clips you've saved. When you clip a whole
+   screen, that's the game in front on it. Turn on **Name the apps I use too** to show other apps as well: only ever their
+   name, never their window's title. MEGAN tells the Discord app on your PC through its local pipe, and it goes from your
    profile when clipping stops.
    **Make clips smaller.** Right-click any clips (or select them all) and choose **Make smaller copies**, or use the button
    in **Storage Manager**. MEGAN makes smaller copies in `Videos\MEGAN Compressed` one at a time, pausing while you play,

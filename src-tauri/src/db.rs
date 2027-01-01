@@ -128,6 +128,8 @@ pub struct Settings {
     pub work_while_playing: bool,
     /// Show what's being clipped on your Discord profile.
     pub discord_presence: bool,
+    /// Name the apps being clipped there too, not only games.
+    pub discord_apps: bool,
     pub clip: crate::recorder::ClipSettings,
 }
 
@@ -151,6 +153,7 @@ impl Default for Settings {
             auto_update: true,
             work_while_playing: false,
             discord_presence: false,
+            discord_apps: false,
             clip: Default::default(),
         }
     }

@@ -20,7 +20,7 @@ export type Folder = { id: number; path: string; enabled: boolean; lastScanAt: n
 export type Settings = {
   watchFolders: boolean; autoCategorise: boolean; autoThreshold: number; reviewThreshold: number; thumbWidth: number;
   workers: number; paused: boolean; ffmpegDir: string | null; appName: string; logoImage: string | null; heroImage: string | null; hoverPreview: boolean; findHighlights: boolean; checkUpdates: boolean; autoUpdate: boolean; workWhilePlaying: boolean;
-  /** Show what's being clipped on your Discord profile. */ discordPresence: boolean;
+  /** Show what's being clipped on your Discord profile. */ discordPresence: boolean; /** Name the apps being clipped there too, not only games. */ discordApps: boolean;
   clip: ClipSettings;
 };
 export type ClipSettings = {

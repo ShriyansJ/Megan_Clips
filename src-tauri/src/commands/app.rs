@@ -67,6 +67,9 @@ pub fn change_settings(core: &Arc<Core>, settings: Settings) -> anyhow::Result<(
     if new.discord_presence != old.discord_presence {
         crate::presence::wake(core);
     }
+    if (new.discord_presence, new.discord_apps) != (old.discord_presence, old.discord_apps) {
+        recorder::wake(core); // it says what's being clipped
+    }
     if new.app_name != old.app_name {
         identity::apply_name(core);
     }

@@ -2,6 +2,17 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.3.3 · 2027-01-01
+
+Your Discord profile says what you're really clipping.
+
+- When MEGAN clips your whole screen, your profile now names the game you're playing, instead of only saying "Clipping the screen". Each game keeps its own time and count of clips, even if you look away for a few minutes.
+- New in Settings → General: **Name the apps I use too**. Your profile then says Clipping Firefox, for example, while that's in front. Only the app's name is shown, never what you're doing in it. It's off until you turn it on.
+- Remove a clip hotkey you don't want, along with its length: press the X beside it on the Hotkeys page. You can have one to four, and add one back with Add a hotkey.
+- Fixed: after the PC went to sleep, MEGAN could stop recording the picture without noticing, while the sound kept filling its memory and your disk. It now notices within seconds and starts again.
+- Fixed: Megan's photo was missing from the profile, with a question mark in its place.
+- The Get MEGAN button on your profile opens the website.
+
 ## 1.3.2 · 2026-12-22
 
 A new opening.

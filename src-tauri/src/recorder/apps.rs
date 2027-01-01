@@ -1,12 +1,13 @@
 //! Which windows are open, and which of them are games.
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use windows::core::{BOOL, PWSTR};
+use windows::core::{w, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -117,6 +118,65 @@ pub fn windows(always: &[String], never: &[String]) -> Vec<App> {
     apps
 }
 
+/// What's in front on a screen: the window you're using if it's there, otherwise the one on top.
+pub fn on_screen(screen: isize, always: &[String], never: &[String]) -> Option<App> {
+    let on_it = |a: &App| unsafe { MonitorFromWindow(HWND(a.hwnd as _), MONITOR_DEFAULTTONEAREST) }.0 as isize == screen;
+    let open: Vec<App> = windows(always, never).into_iter().filter(|a| !a.minimised && on_it(a)).collect();
+    in_front(open, foreground(), |a| floats(HWND(a.hwnd as _)))
+}
+
+/// `open` is frontmost first. Overlays float above everything without being what you're using, unless it's a game.
+fn in_front(open: Vec<App>, front: isize, floats: impl Fn(&App) -> bool) -> Option<App> {
+    let at = open.iter().position(|a| a.hwnd == front).or_else(|| open.iter().position(|a| a.game || !floats(a)))?;
+    open.into_iter().nth(at)
+}
+
+fn floats(h: HWND) -> bool {
+    let style = unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) };
+    style & (WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0) as isize != 0
+}
+
+/// What a program calls itself, such as "Firefox": never its window's title, which says what you're doing in it.
+pub fn program_name(exe: &str) -> String {
+    static CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    let mut cache = crate::state::lock(&CACHE);
+    let names = cache.get_or_insert_with(HashMap::new);
+    if let Some(name) = names.get(exe) {
+        return name.clone();
+    }
+    let file = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
+    let name = description(exe).unwrap_or_else(|| file.strip_suffix(".exe").unwrap_or(file).to_owned());
+    names.insert(exe.to_owned(), name.clone());
+    name
+}
+
+/// The description in a program's file, which is what Task Manager calls it.
+fn description(exe: &str) -> Option<String> {
+    let path = HSTRING::from(exe);
+    unsafe {
+        let size = GetFileVersionInfoSizeW(&path, None);
+        if size == 0 {
+            return None;
+        }
+        let mut info = vec![0u8; size as usize];
+        GetFileVersionInfoW(&path, None, size, info.as_mut_ptr() as _).ok()?;
+        // What's found points into `info`.
+        let find = |what: PCWSTR| {
+            let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
+            (VerQueryValueW(info.as_ptr() as _, what, &mut at, &mut len).as_bool() && !at.is_null() && len > 0).then_some((at, len as usize))
+        };
+        let (at, len) = find(w!("\\VarFileInfo\\Translation"))?;
+        if len < 4 {
+            return None;
+        }
+        let (language, page) = ((at as *const u16).read_unaligned(), (at as *const u16).add(1).read_unaligned());
+        let (at, len) = find(PCWSTR(HSTRING::from(format!("\\StringFileInfo\\{language:04x}{page:04x}\\FileDescription")).as_ptr()))?;
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(at as *const u16, len));
+        let text = text.split('\0').next().unwrap_or_default().trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+}
+
 pub fn foreground() -> isize {
     unsafe { GetForegroundWindow().0 as isize }
 }
@@ -179,6 +239,10 @@ pub fn same_program(a: HWND, b: HWND) -> bool {
     a == b || (pid(a) != 0 && pid(a) == pid(b))
 }
 
+pub fn known_game(exe: &str, always: &[String], never: &[String]) -> bool {
+    is_game(exe, &windows_games(), always, never)
+}
+
 fn is_game(exe: &str, known: &HashSet<String>, always: &[String], never: &[String]) -> bool {
     let listed = |l: &[String]| l.iter().any(|e| e.to_lowercase() == exe.to_lowercase());
     if listed(never) {
@@ -232,6 +296,35 @@ pub fn screens() -> Vec<Screen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn finds_whats_in_front_on_a_screen() {
+        let app = |hwnd: isize, game: bool| App { hwnd, pid: 1, title: String::new(), exe: String::new(), game, minimised: false };
+        let pick = |open: &[(isize, bool)], front: isize, floating: &[isize]| {
+            in_front(open.iter().map(|(h, g)| app(*h, *g)).collect(), front, |a| floating.contains(&a.hwnd)).map(|a| a.hwnd)
+        };
+        assert_eq!(pick(&[(1, false), (2, true)], 2, &[]), Some(2)); // the one you're using
+        assert_eq!(pick(&[(1, false), (2, false)], 9, &[1]), Some(2)); // you're on another screen: overlays don't count
+        assert_eq!(pick(&[(1, true), (2, false)], 9, &[1]), Some(1)); // a fullscreen game can be on top of everything
+        assert_eq!(pick(&[(1, false)], 9, &[1]), None);
+        assert_eq!(pick(&[], 9, &[]), None);
+    }
+
+    /// Says what's in front on each screen now.
+    #[test]
+    #[ignore]
+    fn real_screens() {
+        for s in screens() {
+            let a = on_screen(s.handle, &[], &[]);
+            println!("{}: {:?}", s.id, a.map(|a| (program_name(&a.exe), a.game)));
+        }
+    }
+
+    #[test]
+    fn programs_are_called_what_they_call_themselves() {
+        assert_eq!(program_name("C:\\Windows\\explorer.exe"), "Windows Explorer");
+        assert_eq!(program_name("C:\\nowhere\\Some Tool.exe"), "Some Tool");
+    }
+
     #[test]
     fn knows_games_from_everything_else() {
         let known: HashSet<String> = ["c:\\riot games\\valorant\\live\\valorant-win64-shipping.exe", "c:\\roblox\\robloxstudiobeta.exe"].map(String::from).into();
