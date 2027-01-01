@@ -128,7 +128,7 @@ fn real_compress() {
     let tools = crate::media::find_tools(None).unwrap();
     let (src, dest) = (std::env::var("MEGAN_IN").unwrap(), std::env::var("MEGAN_OUT").unwrap());
     let t = Instant::now();
-    compress::compress(&tools, Path::new(&src), Path::new(&dest), 6).unwrap();
+    compress::compress(&tools, Path::new(&src), Path::new(&dest), 6, &|| false).unwrap();
     let size = |p: &str| std::fs::metadata(p).unwrap().len() / 1024;
     println!("{} KB -> {} KB in {:?}", size(&src), size(&dest), t.elapsed());
 }

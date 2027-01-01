@@ -1,5 +1,5 @@
 //! Turning what is held in memory into a file in your library.
-use super::{compress, video};
+use super::{shrink, video};
 use crate::media::Tools;
 use crate::db;
 use crate::state::{lock, Core};
@@ -24,11 +24,6 @@ pub(super) struct Saved {
     /// A recording you started and stopped, rather than a clip of the last moments.
     recording: bool,
 }
-
-/// One clip made smaller at a time, so they never compete for the graphics card's encoder. Recordings take their own
-/// turns, so a long one never holds up the clip you save straight after it. Neither holds up saving.
-static CLIPS: Mutex<()> = Mutex::new(());
-static RECORDINGS: Mutex<()> = Mutex::new(());
 
 /// Saves the last `seconds`, or as much as there is.
 pub fn save_in_background(core: &Arc<Core>, seconds: u32) {
@@ -103,7 +98,7 @@ pub(super) fn save_recording(core: &Arc<Core>, rec: super::Recording, pending: O
 }
 
 /// Says how saving a recording went: on the card in the corner, with the chime, and to the window.
-/// `why` is why it stopped, if it stopped by itself. Then it's made smaller, which can take minutes.
+/// `why` is why it stopped, if it stopped by itself.
 pub(super) fn recording_saved(core: &Arc<Core>, result: Result<(Saved, Option<Rest>)>, why: Option<String>) {
     let s = core.settings().clip;
     let (saved, rest) = match result {
@@ -131,8 +126,8 @@ pub(super) fn recording_saved(core: &Arc<Core>, result: Result<(Saved, Option<Re
 }
 
 /// Puts a clip or recording in your clips folder and library at full size, named after what it's of and when it began.
-/// That's quick, so it's there to watch within a second or so and safe even if MEGAN closes. Making its thumbnail, and
-/// making it smaller if `mbps` isn't 0, is left to `Rest::finish`.
+/// That's quick, so it's there to watch within a second or so and safe even if MEGAN closes. Making its thumbnail is
+/// left to `Rest::finish`, and making it smaller, if `mbps` isn't 0, to `shrink`.
 /// MEGAN doesn't close until `pending` is let go of, once the file is safely in the folder.
 #[allow(clippy::too_many_arguments)]
 fn write(core: &Arc<Core>, tools: &Tools, clip: super::buffer::Clip, folder: &Path, name: &str, window: bool, at: chrono::DateTime<chrono::Local>, mbps: u32, recording: bool, pending: Option<super::Pending>) -> Result<(Saved, Option<Rest>)> {
@@ -145,83 +140,46 @@ fn write(core: &Arc<Core>, tools: &Tools, clip: super::buffer::Clip, folder: &Pa
     let free = || (1..).map(name_for).find(|p| !p.exists()).unwrap(); // never over an existing file
     let age = chrono::Duration::microseconds((video::now() - clip.began) / 10);
     let (scratch, seconds, began) = (core.cache.join("tmp").join(format!("clip-{turn}")), clip.seconds(), chrono::Utc::now() - age);
-    // A clip is made smaller from a copy in MEGAN's own scratch folder, so the one in your clips folder isn't in use and
-    // can be renamed or deleted meanwhile. A recording can be tens of gigabytes, so there's only ever the one of it.
-    let (dest, full) = if mbps == 0 || recording {
+    let dest = {
         let _one = (!recording).then(|| lock(&NAMING)); // a recording can take a while, and has its own folder
         let dest = free();
         crate::media::promptly(|| clip.save(tools, &scratch, &dest, name, window, began))?;
-        (dest.clone(), dest)
-    } else {
-        let full = scratch.join("full.mp4");
-        crate::media::promptly(|| clip.save(tools, &scratch, &full, name, window, began))?;
-        let _one = lock(&NAMING);
-        let dest = free();
-        let part = dest.with_extension("part.mp4");
-        let copied = std::fs::copy(&full, &part).and_then(|_| std::fs::rename(&part, &dest));
-        if let Err(e) = copied {
-            let _ = std::fs::remove_file(&part); // only ever our own unfinished file
-            let _ = std::fs::remove_dir_all(&scratch);
-            return Err(anyhow::anyhow!(why_not(folder, &e)));
-        }
-        (dest, full)
+        dest
     };
+    let _ = std::fs::remove_dir_all(&scratch); // only ever our own, and empty by now
     drop((clip, pending)); // its share of the memory and the cache can go now, and MEGAN could close safely
     let bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
     tracing::info!("saved {seconds:.1} s, {} KB, to {} in {} ms", bytes / 1024, dest.display(), (chrono::Local::now() - at).num_milliseconds());
-    let rest = match crate::library::add_saved(core, &dest) {
-        Ok(id) => Some(Rest { id, tools: tools.clone(), full, scratch, bytes, mbps, recording }),
+    let (mut rest, mut shrinking) = (None, false);
+    match crate::library::add_saved(core, &dest) {
+        Ok(id) => {
+            rest = Some(Rest { id });
+            if mbps > 0 {
+                match shrink::queue(&core.db.lock(), id, mbps, bytes, recording) {
+                    Ok(()) => shrinking = true,
+                    Err(e) => tracing::warn!("{} stays at full size: {e:#}", dest.display()),
+                }
+            }
+        }
         Err(e) => {
             tracing::warn!("{} isn't in the library yet, so it's looked for instead: {e:#}", dest.display());
-            let _ = std::fs::remove_dir_all(&scratch);
             crate::library::scan_in_background(core);
-            None
         }
-    };
-    let shrinking = rest.is_some() && mbps > 0;
+    }
     Ok((Saved { path: Some(dest), name: name.to_owned(), seconds, bytes, shrinking, error: None, recording }, rest))
 }
 
-/// What's left to do for a clip or recording that's already in your library at full size.
+/// What's left to do for a clip or recording that's already in your library.
 pub(super) struct Rest {
     id: i64,
-    tools: Tools,
-    /// The full-size file to read: a clip's copy in `scratch`, or a recording itself.
-    full: PathBuf,
-    scratch: PathBuf,
-    bytes: u64,
-    mbps: u32,
-    recording: bool,
 }
 
 impl Rest {
     fn finish(self, core: &Arc<Core>) {
-        let quitting = || core.recorder.quit.load(Ordering::Relaxed);
-        if !quitting() {
+        if !core.recorder.quit.load(Ordering::Relaxed) {
             crate::queue::index_now(core, self.id); // you've just made it, so its thumbnail doesn't wait for your game
+            core.notify_workers(); // now it can be made smaller, if you aren't playing
         }
-        if self.mbps > 0 && !quitting() {
-            if let Err(e) = self.shrink(core) {
-                tracing::warn!("kept full size: {e:#}");
-            }
-        }
-        let _ = std::fs::remove_dir_all(&self.scratch); // only ever our own copies
-    }
-
-    /// Puts a smaller copy in its place, or leaves it as it is if that can't be made or doesn't help.
-    fn shrink(&self, core: &Core) -> Result<()> {
-        std::fs::create_dir_all(&self.scratch)?;
-        let small = self.scratch.join("small.mp4");
-        {
-            let _turn = lock(if self.recording { &RECORDINGS } else { &CLIPS });
-            compress::compress(&self.tools, &self.full, &small, self.mbps)?;
-        }
-        if std::fs::metadata(&small)?.len() >= self.bytes / 20 * 19 {
-            tracing::info!("compressing didn't make it smaller, so it's kept as recorded");
-            return Ok(());
-        }
-        let probe = crate::media::probe(&self.tools, &small)?;
-        crate::library::put_smaller(core, self.id, self.bytes, &small, &probe)
     }
 }
 

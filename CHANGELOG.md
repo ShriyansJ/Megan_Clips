@@ -2,6 +2,16 @@
 
 Each version's notes, newest first. MEGAN shows the ones you haven't seen after it updates, and `npm run release` uses the entry for the version it builds.
 
+## 1.3.4 · 2027-01-01
+
+Your frame rate no longer drops after you save a clip.
+
+- MEGAN made each clip smaller on your graphics card right after saving it, which could cost a fifth or more of your frames for several seconds. That now waits until you've stopped playing, and stops if you go back to a game part-way. If you close MEGAN first, it carries on next time.
+- Clips still show up within a second or two, with a thumbnail. They stay at full size until you stop playing, so a long session takes more disk space for a while.
+- Saving a clip writes less to your disk while you play, and the Clip saved card does less work while it's on screen.
+- If your taskbar hides itself, MEGAN no longer takes any maximised window, like Discord or a browser, for a fullscreen game. Before, it held back its background work until you closed or shrank it.
+- If you turned on **Keep working while I play** in Settings → AI and processing, clips are still made smaller during your game. Turn it off for the best frame rate.
+
 ## 1.3.3 · 2027-01-01
 
 Your Discord profile says what you're really clipping.

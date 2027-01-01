@@ -7,6 +7,7 @@ mod direct;
 mod notice;
 mod encoder;
 mod save;
+pub(crate) mod shrink;
 mod video;
 mod voice;
 

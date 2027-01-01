@@ -196,7 +196,7 @@ pub fn game_in_front(always: &[String], never: &[String]) -> bool {
         if describe(h).is_some_and(|a| is_game(&a.exe, &windows_games(), always, never)) {
             return true;
         }
-        fills_screen(h).is_some()
+        fills_screen(h).is_some() && !only_maximised(h)
     }
 }
 
@@ -221,6 +221,22 @@ pub fn fills_screen(h: HWND) -> Option<HMONITOR> {
         return None;
     }
     covers_screen(h)
+}
+
+/// Whether a window is just maximised. With a taskbar that hides itself, that covers the whole screen as a fullscreen game
+/// does, but Windows puts the window's frame past every edge, and a fullscreen window has no frame.
+fn only_maximised(h: HWND) -> bool {
+    unsafe {
+        let (mut r, mut m) = (RECT::default(), MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() });
+        IsZoomed(h).as_bool()
+            && GetWindowRect(h, &mut r).is_ok()
+            && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
+            && past_every_edge(&r, &m.rcMonitor)
+    }
+}
+
+fn past_every_edge(r: &RECT, screen: &RECT) -> bool {
+    r.left < screen.left && r.top < screen.top && r.right > screen.right && r.bottom > screen.bottom
 }
 
 /// The desktop and taskbar fill the screen too, and aren't in the way of anything.
@@ -296,6 +312,16 @@ pub fn screens() -> Vec<Screen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_maximised_window_isnt_a_fullscreen_game() {
+        let rect = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let screen = rect(0, 0, 1920, 1080);
+        assert!(past_every_edge(&rect(-8, -8, 1928, 1088), &screen)); // Discord, maximised, with a taskbar that hides itself
+        assert!(!past_every_edge(&screen, &screen)); // a borderless game, or a film in fullscreen
+        assert!(past_every_edge(&rect(1912, -8, 3848, 1088), &rect(1920, 0, 3840, 1080))); // on a second screen
+    }
+
     #[test]
     fn finds_whats_in_front_on_a_screen() {
         let app = |hwnd: isize, game: bool| App { hwnd, pid: 1, title: String::new(), exe: String::new(), game, minimised: false };

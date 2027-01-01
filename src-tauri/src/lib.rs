@@ -65,6 +65,7 @@ pub fn run() {
             queue::start(&core);
             copies::start(&core)?;
             checks::start(&core)?;
+            recorder::shrink::start(&core)?;
             if let Err(e) = library::refresh_watcher(&core) {
                 tracing::error!("folder monitoring unavailable: {e:#}");
             }

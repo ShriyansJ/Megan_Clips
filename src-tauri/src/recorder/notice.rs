@@ -24,6 +24,8 @@ struct Card {
     good: bool,
     scale: f32,
     elapsed: u32,
+    /// How solid it is now. Setting this makes Windows draw the whole screen again, game and all, so only when it changes.
+    alpha: u8,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
@@ -32,7 +34,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
 
 /// Shows the card on its own thread and returns at once.
 pub fn show(title: &str, detail: &str, good: bool) {
-    let card = Card { title: title.encode_utf16().collect(), detail: detail.encode_utf16().collect(), good, scale: 1.0, elapsed: 0 };
+    let card = Card { title: title.encode_utf16().collect(), detail: detail.encode_utf16().collect(), good, scale: 1.0, elapsed: 0, alpha: 0 };
     std::thread::spawn(move || {
         // SAFETY: plain Win32 calls on a window this thread creates and owns until its message loop ends.
         if let Err(e) = unsafe { run(card) } {
@@ -113,7 +115,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 if shown <= 0.0 {
                     let _ = DestroyWindow(hwnd);
                 } else {
-                    let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), (shown.clamp(0.0, 1.0) * 242.0) as u8, LWA_ALPHA);
+                    let alpha = (shown.clamp(0.0, 1.0) * 242.0) as u8;
+                    if alpha != c.alpha {
+                        c.alpha = alpha;
+                        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+                    }
                 }
             }
             LRESULT(0)

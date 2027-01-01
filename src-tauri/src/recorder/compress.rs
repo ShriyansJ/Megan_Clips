@@ -1,5 +1,5 @@
 //! Making saved clips smaller, the way your library's clips were: HEVC on the graphics card at a steady bitrate.
-//! Only ever reads the full-size clip in MEGAN's own scratch folder, and writes a new file.
+//! Only ever reads the full-size clip, and writes a new file.
 use crate::media::{self, Probe, Tools};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
@@ -50,15 +50,17 @@ pub fn bitrate(mbps: u32, width: i64, height: i64, fps: f64) -> u64 {
     ((f64::from(mbps) * 1e6 * scale) as u64).max(500_000)
 }
 
-/// Writes a smaller copy of `src` to `dest` and checks it plays for just as long, with the same sound.
-pub fn compress(tools: &Tools, src: &Path, dest: &Path, mbps: u32) -> Result<()> {
+/// Writes a smaller copy of `src` to `dest` and checks it plays for just as long, with the same sound. Gives up with
+/// `media::Stopped` once `stop` says to.
+pub fn compress(tools: &Tools, src: &Path, dest: &Path, mbps: u32, stop: &dyn Fn() -> bool) -> Result<()> {
     let before = media::probe(tools, src)?;
-    encode(tools, src, &before, dest, bitrate(mbps, before.width, before.height, before.fps), None)
+    encode(tools, src, &before, dest, bitrate(mbps, before.width, before.height, before.fps), None, stop)
 }
 
 /// Re-encodes `src` as HEVC at `rate` bits a second, optionally only from `start` to `end` seconds, frame-accurately.
 /// `src` is only ever read. The result is checked for length, sound tracks and size before this returns.
-pub fn encode(tools: &Tools, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+pub fn encode(tools: &Tools, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>, stop: &dyn Fn() -> bool) -> Result<()> {
     let mut usable = encoders(tools);
     if usable.is_empty() {
         bail!("this PC has no HEVC encoder FFmpeg can use");
@@ -66,7 +68,7 @@ pub fn encode(tools: &Tools, src: &Path, before: &Probe, dest: &Path, rate: u64,
     // One that refused a recording this session goes to the back, so it isn't tried first on every clip.
     let refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner()).clone();
     usable.sort_by_key(|e| refused.contains(&e.0));
-    encode_any(tools, &usable, src, before, dest, rate, range)
+    encode_any(tools, &usable, src, before, dest, rate, range, stop)
 }
 
 /// Encoders that passed the quick test but then refused a real recording.
@@ -75,19 +77,23 @@ static REFUSED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 /// Tries each encoder in turn until one makes a good copy: a graphics card's encoder can pass the quick test and still
 /// refuse a real recording, and the processor's encoder at the end of the list takes anything.
 #[allow(clippy::too_many_arguments)]
-fn encode_any(tools: &Tools, usable: &[Encoder], src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
+fn encode_any(tools: &Tools, usable: &[Encoder], src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>, stop: &dyn Fn() -> bool) -> Result<()> {
     let mut first_problem = None;
     for (i, &encoder) in usable.iter().enumerate() {
         // Some videos can't be decoded on the graphics card; those are read by the processor instead.
         let decodes = if encoder.1.is_empty() { &[false][..] } else { &[true, false][..] };
         for &gpu_decode in decodes {
-            match encode_with(tools, encoder, gpu_decode, src, before, dest, rate, range) {
+            match encode_with(tools, encoder, gpu_decode, src, before, dest, rate, range, stop) {
                 Ok(()) => {
                     if i > 0 {
                         tracing::info!("{} was made with {} instead", src.display(), encoder.0);
                     }
                     REFUSED.lock().unwrap_or_else(|e| e.into_inner()).retain(|n| *n != encoder.0);
                     return Ok(());
+                }
+                Err(e) if e.is::<media::Stopped>() => {
+                    let _ = std::fs::remove_file(dest); // only ever our own unfinished file
+                    return Err(e); // the encoder did nothing wrong
                 }
                 Err(e) => {
                     tracing::warn!("{} with {} ({}): {e:#}", src.display(), encoder.0, if gpu_decode { "graphics card decoding" } else { "processor decoding" });
@@ -105,7 +111,7 @@ fn encode_any(tools: &Tools, usable: &[Encoder], src: &Path, before: &Probe, des
 }
 
 #[allow(clippy::too_many_arguments)]
-fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>) -> Result<()> {
+fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, src: &Path, before: &Probe, dest: &Path, rate: u64, range: Option<(f64, f64)>, stop: &dyn Fn() -> bool) -> Result<()> {
     let mut c = media::command(&tools.ffmpeg);
     c.args(["-v", "error", "-nostdin", "-y"]);
     if gpu_decode {
@@ -138,7 +144,7 @@ fn encode_with(tools: &Tools, (name, decode, args): Encoder, gpu_decode: bool, s
     c.args(["-fps_mode", "passthrough", "-tag:v", "hvc1", "-movflags", "+faststart"]).arg(dest);
     let wanted = range.map_or(before.duration, |(start, end)| end - start);
     let allowed = Duration::from_secs_f64((wanted * 4.0).max(120.0));
-    media::run(c, allowed).with_context(|| format!("{name} could not encode the clip"))?;
+    media::run_unless(c, allowed, stop).with_context(|| format!("{name} could not encode the clip"))?;
     let after = media::probe(tools, dest)?;
     let frame = 1.0 / before.fps.max(1.0);
     if (after.duration - wanted).abs() > 0.25 + frame || after.audio_tracks != before.audio_tracks || (after.width, after.height) != (before.width, before.height) {
@@ -163,7 +169,7 @@ mod tests {
         let order: Vec<Encoder> = unusable.iter().copied().chain(encoders(&tools)).collect();
         println!("trying {:?}", order.iter().map(|e| e.0).collect::<Vec<_>>());
         let dest = out.join("fallback.mp4");
-        encode_any(&tools, &order, Path::new(&src), &before, &dest, bitrate(6, before.width, before.height, before.fps), None).unwrap();
+        encode_any(&tools, &order, Path::new(&src), &before, &dest, bitrate(6, before.width, before.height, before.fps), None, &|| false).unwrap();
         let after = media::probe(&tools, &dest).unwrap();
         assert_eq!(after.audio_tracks as usize, before.audio.len());
         println!("made {} bytes, {} s, {} sound tracks", std::fs::metadata(&dest).unwrap().len(), after.duration, after.audio_tracks);

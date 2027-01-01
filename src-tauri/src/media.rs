@@ -106,9 +106,28 @@ pub fn tools_in(dir: &Path) -> Option<Tools> {
 }
 
 /// Runs to completion with a deadline so one broken file cannot hang a worker forever.
-pub fn run(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
+pub fn run(cmd: Command, timeout: Duration) -> Result<Vec<u8>> {
+    run_unless(cmd, timeout, &|| false)
+}
+
+/// The error when FFmpeg was stopped because `stop` said so, not because anything went wrong.
+#[derive(Debug)]
+pub struct Stopped;
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("it was stopped part-way")
+    }
+}
+impl std::error::Error for Stopped {}
+
+/// Like `run`, but ends FFmpeg with `Stopped` once `stop` says to. It's asked before starting, then a few times a second.
+pub fn run_unless(mut cmd: Command, timeout: Duration, stop: &dyn Fn() -> bool) -> Result<Vec<u8>> {
+    if stop() {
+        bail!(Stopped);
+    }
     let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("could not start FFmpeg")?;
-    finish(child, timeout)
+    finish(child, timeout, stop)
 }
 
 /// Like `run`, with `feed` writing what FFmpeg reads as `-i pipe:0` while it runs, so it never has to be put in a file
@@ -119,7 +138,7 @@ pub fn run_feeding(mut cmd: Command, timeout: Duration, feed: impl FnOnce(&mut d
     std::thread::scope(|scope| {
         // Closing the input when the feed ends, however it ends, is what tells FFmpeg there's no more.
         let fed = scope.spawn(move || feed(&mut stdin));
-        let out = finish(child, timeout);
+        let out = finish(child, timeout, &|| false);
         let fed = fed.join().unwrap_or_else(|_| Err(std::io::Error::other("it stopped unexpectedly")));
         let out = out?;
         fed.context("not all of it could be read")?;
@@ -128,7 +147,7 @@ pub fn run_feeding(mut cmd: Command, timeout: Duration, feed: impl FnOnce(&mut d
 }
 
 /// Waits for FFmpeg with a deadline, reading what it says as it goes so it never stalls on a full pipe.
-fn finish(mut child: std::process::Child, timeout: Duration) -> Result<Vec<u8>> {
+fn finish(mut child: std::process::Child, timeout: Duration, stop: &dyn Fn() -> bool) -> Result<Vec<u8>> {
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let out = std::thread::spawn(move || {
@@ -141,10 +160,18 @@ fn finish(mut child: std::process::Child, timeout: Duration) -> Result<Vec<u8>> 
         let _ = stderr.read_to_end(&mut b);
         b
     });
-    let start = Instant::now();
+    let (start, mut asked) = (Instant::now(), Instant::now());
     let status = loop {
         if let Some(s) = child.try_wait()? {
             break s;
+        }
+        if asked.elapsed() > Duration::from_millis(300) {
+            asked = Instant::now();
+            if stop() {
+                let _ = child.kill();
+                let _ = child.wait();
+                bail!(Stopped);
+            }
         }
         if start.elapsed() > timeout {
             let _ = child.kill();

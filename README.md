@@ -14,7 +14,7 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
 
 ## How to use MEGAN
 
-1. **Install it.** Download `MEGAN_1.3.3_x64-setup.exe` from [the website](https://megan-clips.pages.dev)
+1. **Install it.** Download `MEGAN_1.3.4_x64-setup.exe` from [the website](https://megan-clips.pages.dev)
    or [Releases](https://github.com/ShriyansJ/Megan_Clips/releases/latest) and run it.
    If Windows SmartScreen stops it, click **More info → Run anyway**. MEGAN also needs FFmpeg to read and save
    video. If you don't have it, MEGAN downloads it by itself the first time it opens (about 120 MB); if you do, it uses
@@ -40,8 +40,8 @@ time a video leaves its folder is when you delete it yourself, and then it goes 
    | **Alt+F12** | 2 minutes |
 
    A small "Clip saved" notice appears, and within a second or two the clip is in `Videos\MEGAN Clips` and in **Saved
-   Clips**, ready to watch. It's then compressed in the background so it takes about a third of the space, and the
-   smaller file takes its place.
+   Clips**, ready to watch. Once you stop playing it's compressed so it takes about a third of the space, and the
+   smaller file takes its place. That waits because it would cost your game frames.
 
    **Record a whole match.** Press **Alt+F7** (or **Start recording** on the Recorder page, or in the tray menu) and
    MEGAN keeps everything from then on until you press it again, however long, showing the time and size as it goes. The
@@ -124,7 +124,7 @@ between. When you've been away for a few minutes, a screensaver fills the screen
 moving the mouse brings MEGAN back. Neither runs while a game is open. Each of these can be turned off in Settings → Megan.
 
 **Good to know.** Needs Windows 10 or 11 (64-bit) and a graphics card with a video encoder, which nearly all have. While a game or anything
-fullscreen is open, MEGAN pauses sorting your library and making smaller copies, so your game gets the whole PC, and
+fullscreen is open, MEGAN pauses sorting your library and making clips smaller, so your game gets the whole PC, and
 carries on when you stop. To let it keep working while you play, turn on Settings → AI and processing → **Keep working
 while I play**. If
 Windows hides a fullscreen game from recorders, MEGAN records the screen it's on instead, only while the game is in front;
@@ -183,6 +183,7 @@ download links in `website/index.html`; it stops if they don't match the install
 | Library | `library.rs` | Scans folders, notices new, changed, moved and deleted files, and watches for recordings. |
 | Media | `media.rs` | FFmpeg: details, thumbnails, filmstrips, and playback copies for formats Windows can't play. |
 | FFmpeg | `ffmpeg.rs` | Downloads one fixed FFmpeg build from GitHub if the PC has none, and checks its SHA-256 before using it. |
+| Compressing | `recorder/shrink.rs` | Makes each saved clip smaller once you've stopped playing, and stops if you start again. What's left is kept in SQLite. |
 | Smaller copies | `copies.rs` | Makes smaller copies one at a time, in their own folder, and remembers where each one went. |
 | Game art | `steam.rs` | Uses the artwork and logos Steam already keeps on your PC for the Game Library. Nothing is downloaded. |
 | Damaged clips | `checks.rs` | Plays clips through one at a time when you ask, and remembers which ones have something wrong. |

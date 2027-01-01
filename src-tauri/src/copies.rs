@@ -195,7 +195,7 @@ fn make(core: &Core, tools: &Tools, job: &Job, folder: &Path) -> Result<Made> {
     let dest = free_name(folder, &stem);
     core.db.lock().execute("UPDATE copies SET path=?2 WHERE clip_id=?1", params![job.clip_id, dest.to_string_lossy()])?;
     let part = dest.with_extension("part.mp4");
-    if let Err(e) = compress::compress(tools, src, &part, job.strength) {
+    if let Err(e) = compress::compress(tools, src, &part, job.strength, &|| false) {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }

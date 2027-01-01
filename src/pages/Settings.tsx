@@ -303,8 +303,8 @@ function Processing() {
       <Group title="Processing">
         <Line label="Background processing" hint="Pausing keeps the queue. It carries on where it stopped, even after a restart." words="pause queue"><Switch label="Background processing" on={!s.paused} onChange={(on) => void saveSettings({ paused: !on })} /></Line>
         <Line label="Keep working while I play" hint={s.workWhilePlaying
-          ? "Sorting your library and making smaller copies carry on in the background while a game is open, at low priority. On a slower PC that can cost some frames."
-          : "Sorting your library and making smaller copies wait while a game, or anything fullscreen, is open, so the game gets the whole PC. They carry on when you stop."} words="game performance fps">
+          ? "Sorting your library and making clips smaller carry on while a game is open. Your frame rate can drop for several seconds after each clip you save."
+          : "Sorting your library and making clips smaller wait while a game, or anything fullscreen, is open, so the game gets the whole PC. They carry on when you stop."} words="game performance fps">
           <Switch label="Keep working while I play" on={s.workWhilePlaying} onChange={(workWhilePlaying) => void saveSettings({ workWhilePlaying })} />
         </Line>
         <Line label="Clips at once" hint="Fewer leaves more of your PC free while you play." words="workers threads speed"><Select label="Clips at once" value={s.workers} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: String(n) }))} onChange={(workers) => void saveSettings({ workers })} className="w-20" /></Line>

@@ -23,7 +23,7 @@ pub fn trim(core: &Arc<Core>, id: i64, start: f64, end: f64) -> Result<PathBuf> 
     // Close to the original's quality: its own bitrate, a little extra for being encoded again.
     let video = before.bitrate.unwrap_or(8_000_000) as f64 - 192_000.0 * before.audio_tracks as f64;
     let rate = (video * 1.15).clamp(1_500_000.0, 60_000_000.0) as u64;
-    let result = compress::encode(&tools, &src, &before, &part, rate, Some((start, end))).and_then(|()| Ok(std::fs::rename(&part, &dest)?));
+    let result = compress::encode(&tools, &src, &before, &part, rate, Some((start, end)), &|| false).and_then(|()| Ok(std::fs::rename(&part, &dest)?));
     if let Err(e) = result {
         let _ = std::fs::remove_file(&part); // only ever our own unfinished file
         return Err(e.context("The trimmed copy could not be made"));

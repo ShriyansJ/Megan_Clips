@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 pub const APPLICATION_ID: i32 = 0x4D47_414E; // "MGAN"
 pub const APP_NAME: &str = "MEGAN";
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql"), include_str!("schema_3.sql"), include_str!("schema_4.sql"), include_str!("schema_5.sql"), include_str!("schema_6.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_2.sql"), include_str!("schema_3.sql"), include_str!("schema_4.sql"), include_str!("schema_5.sql"), include_str!("schema_6.sql"), include_str!("schema_7.sql")];
 
 pub struct Db {
     conn: Mutex<Connection>,

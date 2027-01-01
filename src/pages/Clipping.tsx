@@ -108,7 +108,7 @@ function Now({ info }: { info: ClippingInfo | null }) {
     clipping: <span className="num">{status?.width} × {status?.height} at {clip.fps} fps. {info && info.held > 0 && <>{length(Math.min(Math.round(info.held), most))} of {length(most)} ready{info.disk >= info.bytes ? <>, {bytes(info.disk)} of it waiting on disk</> : <>, using {bytes(info.bytes)} of memory</>}.</>}</span>,
     problem: status?.message ?? "Trying again in a few seconds.",
   }[state];
-  const recText = <>Everything from when you started is kept until you stop{stopKeys}. Then it's saved in Recordings{clip.compress ? " and made smaller" : ""}. Your hotkeys still save clips while it records. Changing Clip Settings stops it and saves what's there.</>;
+  const recText = <>Everything from when you started is kept until you stop{stopKeys}. Then it's saved in Recordings{clip.compress ? ", and made smaller when you aren't playing" : ""}. Your hotkeys still save clips while it records. Changing Clip Settings stops it and saves what's there.</>;
   return (
     <section className="grid items-center gap-x-9 gap-y-5 pb-9 min-[1080px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="clip-media clip-edge grid place-items-center !bg-black/35">
@@ -499,7 +499,7 @@ export function ClipSettingsPage() {
       <div className="max-w-[980px] px-7 pb-16">
         <Group title="Video">
           <Line label="Compress saved clips" hint={clip.compress
-            ? `Each clip is made smaller on your graphics card straight after it's saved: about ${bytes(perSecond(clip, w, h, clip.compress) * 60)} a minute instead of ${bytes(perSecond(clip, w, h) * 60)}. You can watch it straight away, at full size until that's done.`
+            ? `Each clip is made smaller on your graphics card once you stop playing: about ${bytes(perSecond(clip, w, h, clip.compress) * 60)} a minute instead of ${bytes(perSecond(clip, w, h) * 60)}. You can watch it straight away, at full size until that's done.`
             : `Clips are kept exactly as recorded, about ${bytes(perSecond(clip, w, h) * 60)} a minute.`}>
             <Select label="Compress saved clips" value={clip.compress} options={[{ value: 0, label: "Off" }, { value: 10, label: "A little" }, { value: 6, label: "Standard" }, { value: 4, label: "A lot" }]} onChange={(compress) => void save({ compress })} className="w-36" />
           </Line>
